@@ -1,11 +1,21 @@
 -- Selecione o banco desejado no Workbench antes de executar o script.
 -- Cada contagem deve ser zero.
--- A referência deve acompanhar DATA_REFERENCIA em scripts/configuracao.py.
-SET @referencia = '2026-11-19';
+-- Por padrão, confere a massa demonstrativa do gerador.
+-- Para conferir o banco da aplicação, execute antes na mesma conexão:
+-- SET @modo_verificacao = 'aplicacao';
+-- A referência da demonstração acompanha DATA_REFERENCIA em scripts/configuracao.py.
+SET @modo_verificacao = COALESCE(@modo_verificacao, 'demonstracao');
+SET @referencia = IF(@modo_verificacao = 'aplicacao',
+    DATE_ADD(CURRENT_DATE(), INTERVAL 1 DAY), DATE('2026-11-19'));
 
-SELECT 'cliente sem assinatura' AS verificacao, COUNT(*) AS problemas
+SELECT 'modo de verificacao invalido' AS verificacao, 1 AS problemas
+WHERE @modo_verificacao NOT IN ('demonstracao', 'aplicacao')
+
+UNION ALL
+SELECT 'cliente sem assinatura', COUNT(*)
 FROM cliente c
 WHERE NOT EXISTS (SELECT 1 FROM assinatura a WHERE a.id_cliente = c.id)
+HAVING @modo_verificacao = 'demonstracao'
 
 UNION ALL
 SELECT 'assinatura antes do cadastro', COUNT(*)
