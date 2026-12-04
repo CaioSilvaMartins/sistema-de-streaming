@@ -14,7 +14,7 @@ O repositório contém os modelos, a criação de 11 tabelas MySQL, o gerador, s
 
 API FastAPI e interface React já estão implementadas para catálogo, busca, filtros por gênero e país, paginação e detalhes. O frontend compilou e o catálogo foi aberto no navegador com dados reais do MySQL. A combinação de todos os filtros, os estados de falha, a navegação por teclado e o uso em telas menores ainda precisam de verificação conjunta.
 
-Cadastro, login, logout e recuperação possuem código e telas, mas o fluxo integrado ainda não foi validado. Na última inspeção da base local, as três tabelas de `sql/migracoes/001_contas.sql` ainda não estavam presentes. Não confundir tela disponível com funcionalidade concluída.
+Cadastro, login, logout e recuperação foram integrados no código. A API passou pelos testes com MySQL 8.0.46 descartável, inclusive de concorrência. A interface passou pelos testes com API simulada. No Chrome, o catálogo carregou e foi possível cadastrar, entrar, consultar a conta e sair com a API ligada ao MySQL de teste. A aplicação da migração no banco principal e a entrega por SMTP real permanecem pendentes.
 
 Favoritos, avaliações, contratação demonstrativa, player, progresso e administração ainda precisam ser implementados na aplicação. As consultas analíticas precisam ser conferidas com cenários de resultado conhecido.
 
@@ -54,7 +54,7 @@ Os agentes compartilham os arquivos deste projeto. Esta divisão não cria branc
 | --- | --- | --- | --- | --- |
 | 1. Preparação | Organizar conexão, configuração e contratos de erro | Organizar cliente HTTP, tipos e autenticação compartilhada | Definir baseline e execução controlada de migrações | Coordenador fecha contratos e procedimento reproduzível |
 | 2. Catálogo | Consultar uma seleção limitada por gênero e país e manter a busca paginada | Apresentar carrosséis por gênero na página inicial e listagem na busca | Conferir filmes com vários gêneros e disponibilidade em cada país | Validar o catálogo atual durante a etapa de contas e entregar os carrosséis no marco do catálogo |
-| 3. Contas | Concluir autenticação, autorização, expiração e recuperação | Concluir estados de acesso, cadastro, conta e recuperação | Preparar as tabelas de contas e cenários de integridade/concorrência | Próximo marco; depende da preparação do banco e dos contratos de sessão |
+| 3. Contas | Autenticação, autorização, expiração e recuperação implementadas | Estados de acesso, cadastro, conta e recuperação testados com API simulada | Migrações e concorrência verificadas em MySQL descartável | Cadastro, login, conta e logout conferidos no Chrome com API e MySQL de teste. Entrega real por SMTP depende do ambiente |
 | 4. Preferências | Operações autenticadas de favorito e nota | Controles nos detalhes e coleção pessoal | Conferir unicidade, médias e requisições repetidas | Depende de contas validadas e contratos autenticados |
 | 5. Assinaturas | Transações de contratação, troca e cancelamento | Planos, ações e histórico | Precisão temporal e cenários concorrentes sem sobreposição | Definir vigência antes de implementar as operações |
 | 6. Reprodução | Autorizar mídia e registrar consumo/progresso | Player e retomada | Esquema de mídia, progresso, vigência e país histórico | Depende de contas, assinatura, disponibilidade e mídia autorizada |
@@ -62,9 +62,9 @@ Os agentes compartilham os arquivos deste projeto. Esta divisão não cria branc
 | 8. Verificação | Corrigir falhas de API, segurança e regras | Corrigir falhas de interface e acessibilidade | Executar integração, integridade e concorrência | Coordenador confere os fluxos completos; testes também acompanham as etapas anteriores |
 | 9. Publicação | Preparar execução, logs e configuração de produção | Build e conferência na hospedagem | Conferir migrações e recuperação operacional | Coordenador integra configuração, documentação e validação do ambiente publicado |
 
-### Próxima rodada de implementação
+### Rodada de contas e acesso
 
-O marco é concluir preparação e contas/acesso, mantendo o catálogo funcionando. Não iniciar player, assinaturas ou preferências antes de validar essa base.
+O marco cobre preparação do banco e contas de acesso, com o catálogo existente como cenário de regressão.
 
 | Tarefa | Responsável | Entrega e aceite | Dependência |
 | --- | --- | --- | --- |
@@ -74,11 +74,11 @@ O marco é concluir preparação e contas/acesso, mantendo o catálogo funcionan
 | FE-01 | Frontend | Compartilhar estado de autenticação; tratar 401 como sessão inválida, mas preservar sessão em falha de rede/503 e oferecer nova tentativa; testes de componentes | CO-01; estados e componentes podem avançar em paralelo com DA-01/BE-01 |
 | IN-01 | Coordenador com os três agentes | Conferir o fluxo completo de contas e a regressão do catálogo; atualizar o estado das etapas 1, 2 e 3 com evidências | DA-01, BE-01 e FE-01 |
 
-No contrato a implementar, uma conta pode existir antes da contratação de plano. A reprodução exigirá assinatura vigente. Dados/testes deve alinhar o modelo e distinguir as verificações da carga demonstrativa das regras permanentes da aplicação; o verificador atual ainda trata cliente sem assinatura como problema. Não criar uma assinatura fictícia apenas para passar nessa verificação.
+Uma conta pode existir antes da contratação de plano. A reprodução exigirá assinatura vigente. O verificador SQL usa o modo aplicação para aceitar contas sem assinatura e mantém a checagem de cobertura de assinaturas no modo de demonstração.
 
-O frontend atualmente trata qualquer falha em `/conta` como expiração; FE-01 corrige essa distinção. O CORS do backend atualmente permite apenas GET: precisa ser revisto para hospedagem em origens diferentes. O proxy do Vite mantém a interface local na mesma origem; não foi constatada falha local por esse motivo.
+O frontend limpa a sessão quando a consulta à conta recebe `401`. Erro de rede ou `503` oferece nova tentativa com a sessão preservada. O CORS aceita GET e POST das origens locais do Vite e admite origens adicionais por configuração.
 
-Recuperação de senha deve ser testada com transporte controlado. Entrega real depende de configuração SMTP e de sua validação, não apenas de uma resposta de sucesso da API.
+A recuperação de senha foi testada com transporte controlado e revogação das sessões após a redefinição. A entrega real depende de configuração e validação do serviço SMTP.
 
 ### Esforço, skills e evidências
 
@@ -256,4 +256,4 @@ O coordenador publica no GitHub cada mudança coerente após revisar o diff e ex
 
 ## Próxima ação
 
-Executar CO-01, DA-01, BE-01 e FE-01 conforme a divisão acima, concluindo contas/acesso e conferindo a regressão do catálogo em IN-01. As tecnologias e a primeira implementação do catálogo já existem; não reiniciar essas etapas do zero. Estabelecer prazos após definir disponibilidade semanal e escopo detalhado de cada entrega.
+Aplicar as migrações no ambiente de desenvolvimento quando for usar o banco principal. Avançar para os carrosséis por gênero e para os primeiros fluxos autenticados de favoritos e avaliações. Validar a entrega de email quando houver um serviço SMTP configurado.

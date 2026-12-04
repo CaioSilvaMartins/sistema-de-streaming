@@ -79,7 +79,8 @@ $env:MYSQL_PORT = '3306'
 $env:MYSQL_DATABASE = 'sistema_streaming'
 $env:MYSQL_USER = 'root'
 $env:MYSQL_PASSWORD = 'sua-senha'
-.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload
+.\.venv\Scripts\python.exe -m scripts.migrar_mysql
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --no-proxy-headers
 ```
 
 Em outro terminal, instale e inicie a interface:
@@ -101,20 +102,32 @@ Os endpoints abaixo já usam país: `pais(id, codigo, nome)`, `cliente.id_pais` 
 - `GET /api/filmes/{id}?pais=1`: detalhes e gêneros; retorna 404 se o filme não existir ou não estiver disponível no país selecionado.
 - Parâmetros fora dos limites retornam 422; indisponibilidade do banco retorna 503 sem expor credenciais.
 
-Esta entrega é a base do catálogo, não a versão completa do roteiro. Migrações versionadas, contas e recuperação de acesso, favoritos e avaliações, assinaturas, player, administração, testes integrados e publicação ainda precisam ser implementados. A carga e as consultas existentes continuam independentes da aplicação; as consultas analíticas ainda precisam ser validadas conforme o manual.
+Os próximos marcos estão no roteiro da aplicação. O catálogo atual permite explorar os dados demonstrativos enquanto avançam os fluxos de preferências, assinaturas e reprodução.
 
-## Contas em desenvolvimento
+## Contas e migrações
 
-A migração `sql/migracoes/001_contas.sql` acrescenta contas, sessões e tokens de recuperação sem modificar clientes existentes. Faça backup e aplique esse arquivo **uma vez** ao banco `sistema_streaming`, depois da criação das tabelas originais. Clientes gerados anteriormente não recebem senha nem acesso automaticamente. A migração ainda não possui executor ou controle automático de versões.
+O comando `python -m scripts.migrar_mysql` prepara as tabelas no banco selecionado por `MYSQL_DATABASE`. O banco precisa existir. O executor reconhece um esquema já instalado depois de conferir sua estrutura, registra versões em `migracao_esquema` e pode ser executado novamente. Se encontrar uma versão parcial ou divergente, interrompe a operação e informa o ponto a revisar. A migração de contas preserva clientes e assinaturas existentes. Clientes gerados anteriormente só têm acesso se possuírem uma conta cadastrada.
+
+O cadastro funciona antes da escolha de um plano. Para conferir a integridade de uma base que também recebe cadastros, execute `SET @modo_verificacao = 'aplicacao';` na mesma conexão antes de executar `sql/verificacao_carga.sql`. O modo padrão verifica a massa gerada para demonstração.
 
 A interface oferece cadastro, entrada, saída, consulta dos próprios dados e recuperação de senha. A API guarda hashes scrypt das senhas e hashes dos tokens; sessões expiram após oito horas, e a redefinição revoga as sessões existentes. O token de sessão é mantido em `sessionStorage`, até o logout ou o fechamento da aba. O perfil de novas contas é sempre `cliente`; não há interface para criar administradores.
 
 Para habilitar recuperação de acesso, configure no processo da API `SMTP_HOST`, `SMTP_PORT` (padrão 587), `SMTP_FROM`, `PUBLIC_FRONTEND_URL` e, se necessário, `SMTP_USER` e `SMTP_PASSWORD`. O servidor SMTP deve oferecer STARTTLS. Sem essa configuração, a API informa que a recuperação não está disponível. Em produção, `PUBLIC_FRONTEND_URL` deve usar HTTPS e apontar para a interface. As instruções de recuperação expiram em 30 minutos.
 
-**Estado de validação:** a implementação de contas ainda não foi verificada em execução com MySQL, SMTP e interface. Antes de disponibilizá-la publicamente, complete a revisão de segurança e testes de autorização e concorrência, incluindo limitação de tentativas e requisições, proteção contra enumeração de contas e verificação da entrega de email. A configuração local e os endpoints atuais são uma base de desenvolvimento, não uma implantação pronta para produção.
+Login, recuperação e redefinição limitam tentativas por endereço e rota no processo da API. Os padrões são 10 tentativas em 60 segundos, ajustáveis com `AUTH_RATE_LIMIT` e `AUTH_RATE_WINDOW_SECONDS`. Para origens da interface em um endereço diferente dos endereços locais do Vite, configure `FRONTEND_ORIGINS` com os endereços completos separados por vírgula.
 
-Testes locais das primitivas de senha e token:
+### Verificação local
 
 ```powershell
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-test.txt
 .\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v
 ```
+
+Para a suíte de integração, configure `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER` e `MYSQL_PASSWORD` para uma instância MySQL de teste com permissão de criar e apagar bancos. Os testes usam bancos descartáveis próprios e um transporte de email simulado.
+
+```powershell
+$env:MYSQL_INTEGRACAO = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests/integracao -v
+```
+
+No diretório `frontend`, execute `pnpm test` para o fluxo de interface e `pnpm run build` para compilar.
