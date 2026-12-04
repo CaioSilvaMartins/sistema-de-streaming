@@ -8,16 +8,18 @@ from fastapi.responses import JSONResponse
 from .accounts import router as accounts_router
 from .config import origens_frontend
 from .database import cursor
+from .preferences import resumo_avaliacoes, router as preferences_router
 
 app = FastAPI(title="Catálogo de streaming", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origens_frontend(),
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
     expose_headers=["Retry-After"],
 )
 app.include_router(accounts_router)
+app.include_router(preferences_router)
 
 DISPONIVEL_NO_PAIS = """EXISTS (
     SELECT 1 FROM filme_pais fp WHERE fp.id_filme = f.id AND fp.id_pais = %s
@@ -116,4 +118,5 @@ def filme(filme_id: int, pais: int | None = Query(default=None, gt=0)):
             raise HTTPException(status_code=404, detail="Filme não encontrado nesta seleção.")
         cur.execute("SELECT g.id, g.tipo FROM genero g JOIN filme_genero fg ON fg.id_genero=g.id WHERE fg.id_filme=%s ORDER BY g.tipo", (filme_id,))
         item["generos"] = cur.fetchall()
+        item["avaliacoes"] = resumo_avaliacoes(cur, filme_id)
         return item

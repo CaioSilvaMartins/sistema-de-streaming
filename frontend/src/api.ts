@@ -19,7 +19,7 @@ type Cadastro = Credenciais & {
 type Sessao = { token: string; tipo: 'bearer'; expira_em_segundos: number };
 type Mensagem = { mensagem: string };
 type RequestOptions = {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: object;
   token?: string;
   signal?: AbortSignal;
@@ -62,6 +62,19 @@ async function validationField(response: Response): Promise<string | undefined> 
 export async function getJson<T>(path: string, options?: RequestOptions): Promise<T> {
   return (await request(path, options)).json();
 }
+
+export type RatingSummary = { media: number | null; quantidade: number };
+export type MoviePreferences = { favorito: boolean; nota: number | null };
+
+export const preferencesApi = {
+  favorite: async (id: number, favorite: boolean, token: string) => {
+    await request(`filmes/${id}/favorito`, { method: favorite ? 'PUT' : 'DELETE', token });
+  },
+  rate: (id: number, nota: number, token: string) =>
+    getJson<{ nota: number; avaliacoes: RatingSummary }>(`filmes/${id}/avaliacao`, {
+      method: 'PUT', body: { nota }, token,
+    }),
+};
 
 export const accountApi = {
   login: (body: Credenciais) => getJson<Sessao>('login', { method: 'POST', body }),

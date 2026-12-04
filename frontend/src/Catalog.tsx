@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { getJson, type Pais } from './api';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { getJson, HttpError, type Pais, type RatingSummary } from './api';
 
-type FilmeResumo = {
+export type FilmeResumo = {
   id: number;
   titulo: string;
   ano_lancamento: number;
@@ -13,7 +13,7 @@ type Faixa = Genero & { itens: FilmeResumo[] };
 type Pagina = { itens: FilmeResumo[]; total: number; pagina: number; por_pagina: number };
 type RequestState<T> =
   | { status: 'loading' }
-  | { status: 'error' }
+  | { status: 'error'; httpStatus?: number }
   | { status: 'ready'; data: T };
 
 export type Filme = FilmeResumo & {
@@ -22,30 +22,33 @@ export type Filme = FilmeResumo & {
   idioma_original: string;
   produtora: string;
   generos: Genero[];
+  avaliacoes: RatingSummary;
 };
 
-export function useCatalogRequest<T>(path: string, attempt: number): RequestState<T> {
+export function useCatalogRequest<T>(path: string, attempt: number, token?: string): RequestState<T> {
   const key = path + '#' + attempt;
-  const [response, setResponse] = useState<{ key: string; state: RequestState<T> }>();
+  const [response, setResponse] = useState<{ key: string; token?: string; state: RequestState<T> }>();
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    getJson<T>(path, { signal }).then(
+    getJson<T>(path, { signal, token }).then(
       (data) => {
-        if (!signal.aborted) setResponse({ key, state: { status: 'ready', data } });
+        if (!signal.aborted) setResponse({ key, token, state: { status: 'ready', data } });
       },
-      () => {
-        if (!signal.aborted) setResponse({ key, state: { status: 'error' } });
+      (error: unknown) => {
+        if (!signal.aborted) setResponse({
+          key, token, state: { status: 'error', httpStatus: error instanceof HttpError ? error.status : undefined },
+        });
       },
     );
     return () => controller.abort();
-  }, [key, path]);
-  return response?.key === key ? response.state : { status: 'loading' };
+  }, [key, path, token]);
+  return response?.key === key && response.token === token ? response.state : { status: 'loading' };
 }
 
 const colors = ['#b68a6c', '#b5a989', '#73958d', '#ac7772', '#8c94a5', '#a4a37f'];
 
-function MovieCard({ movie, onSelect }: { movie: FilmeResumo; onSelect: (id: number) => void }) {
+export function MovieCard({ movie, onSelect }: { movie: FilmeResumo; onSelect: (id: number) => void }) {
   return (
     <button type="button" className="card" onClick={() => onSelect(movie.id)}>
       <div className="poster" style={{ backgroundColor: colors[movie.id % colors.length] }} aria-hidden="true">
@@ -262,12 +265,14 @@ function MovieList({ path, attempt, page, onPage, onSelect, onRetry }: ResultsPr
   );
 }
 
-export function MovieDetail({ id, pais, attempt, onRetry, onClose }: {
+export function MovieDetail({ id, pais, attempt, fromFavorites, onRetry, onClose, renderPreferences }: {
   id: number;
   pais: string;
   attempt: number;
+  fromFavorites: boolean;
   onRetry: () => void;
   onClose: () => void;
+  renderPreferences: (movie: Filme) => ReactNode;
 }) {
   const path = 'filmes/' + id + (pais ? '?' + new URLSearchParams({ pais }) : '');
   const response = useCatalogRequest<Filme>(path, attempt);
@@ -276,7 +281,9 @@ export function MovieDetail({ id, pais, attempt, onRetry, onClose }: {
 
   return (
     <section className="detail">
-      <button type="button" className="back" ref={back} onClick={onClose}>← Voltar ao catálogo</button>
+      <button type="button" className="back" ref={back} onClick={onClose}>
+        {fromFavorites ? '← Voltar aos favoritos' : '← Voltar ao catálogo'}
+      </button>
       {response.status === 'loading' ? <p role="status">Carregando filme...</p> : null}
       {response.status === 'error' ? (
         <div role="alert">Não foi possível carregar o filme. <button onClick={onRetry}>Tentar novamente</button></div>
@@ -291,6 +298,7 @@ export function MovieDetail({ id, pais, attempt, onRetry, onClose }: {
             <p><b>Idioma original</b><br />{response.data.idioma_original}</p>
             <p><b>Produtora</b><br />{response.data.produtora}</p>
           </div>
+          {renderPreferences(response.data)}
         </>
       ) : null}
     </section>

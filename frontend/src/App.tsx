@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Account } from './Account';
 import { type Pais } from './api';
 import { Catalog, initialFilters, MovieDetail, useCatalogRequest, type Genero } from './Catalog';
+import { FavoriteCollection, MovieInteractions } from './Preferences';
 import { useAuthSession } from './useAuthSession';
 
 export function App() {
@@ -12,8 +13,10 @@ export function App() {
   const [accountOpen, setAccountOpen] = useState(() => resetToken !== null);
   const [filters, setFilters] = useState(initialFilters);
   const [selected, setSelected] = useState<number | null>(null);
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [retry, setRetry] = useState(0);
   const accountButton = useRef<HTMLButtonElement>(null);
+  const token = auth.state.status === 'authenticated' ? auth.state.token : undefined;
 
   const generos = useCatalogRequest<Genero[]>('generos', retry);
   const paises = useCatalogRequest<Pais[]>('paises', retry);
@@ -46,7 +49,23 @@ export function App() {
 
   function closeMovie() {
     setSelected(null);
-    window.requestAnimationFrame(() => document.getElementById('catalog-title')?.focus());
+    if (!favoritesOpen) window.requestAnimationFrame(() => document.getElementById('catalog-title')?.focus());
+  }
+
+  function openMovie(id: number) {
+    if (auth.state.status === 'unchecked') auth.checkAccount();
+    setSelected(id);
+  }
+
+  function openFavorites() {
+    setSelected(null);
+    setAccountOpen(false);
+    setFavoritesOpen(true);
+  }
+
+  function closeFavorites() {
+    setFavoritesOpen(false);
+    setAccountOpen(true);
   }
 
   return (
@@ -58,16 +77,27 @@ export function App() {
         </button>
       </header>
       <main>
-        {accountOpen ? (
+        {accountOpen || (favoritesOpen && !token && selected === null) ? (
           <Account auth={auth} countries={countries} onRetryCountries={retryRequest}
-            resetToken={resetToken} onDiscardReset={() => setResetToken(null)} onClose={closeAccount} />
+            resetToken={resetToken} onDiscardReset={() => setResetToken(null)}
+            onClose={() => {
+              if (!token) setFavoritesOpen(false);
+              closeAccount();
+            }} onOpenFavorites={openFavorites} />
         ) : selected !== null ? (
-          <MovieDetail id={selected} pais={filters.pais} attempt={retry} onRetry={retryRequest} onClose={closeMovie} />
+          <MovieDetail key={selected} id={selected} pais={favoritesOpen ? '' : filters.pais} attempt={retry}
+            fromFavorites={favoritesOpen} onRetry={retryRequest} onClose={closeMovie}
+            renderPreferences={(movie) => (
+              <MovieInteractions movieId={movie.id} summary={movie.avaliacoes} token={token}
+                checking={auth.state.status === 'checking'} onSignIn={openAccount} onExpire={auth.expireSession} />
+            )} />
+        ) : favoritesOpen && token ? (
+          <FavoriteCollection token={token} onExpire={auth.expireSession} onSelect={openMovie} onClose={closeFavorites} />
         ) : (
           <Catalog filters={filters} generos={generos.status === 'ready' ? generos.data : []}
             paises={paises.status === 'ready' ? paises.data : []}
             optionsFailed={generos.status === 'error' || paises.status === 'error'}
-            attempt={retry} onRetry={retryRequest} onChange={setFilters} onSelect={setSelected} />
+            attempt={retry} onRetry={retryRequest} onChange={setFilters} onSelect={openMovie} />
         )}
       </main>
       <footer><span>◒ &nbsp; ENTRE CENAS</span></footer>
