@@ -250,6 +250,17 @@ Após as etapas de preferências e reprodução, acrescentar carrosséis persona
 
 Aplicar a disponibilidade por país também às recomendações. Visitantes e contas com histórico insuficiente continuam vendo os carrosséis por gênero. Validar com duas contas do mesmo país e de gostos diferentes para conferir se a seleção responde ao histórico de cada uma.
 
+Acrescentar faixas que usem as interações registradas para cada filme. Nas faixas coletivas, exibir apenas filmes disponíveis no país selecionado e usar métricas agregadas.
+
+| Faixa | Sinal para seleção e ordenação |
+| --- | --- |
+| Favoritos da galera | Número de contas distintas que favoritaram cada filme |
+| Mais bem avaliados | Média das notas com um mínimo de avaliações, usando a quantidade de votos como desempate |
+| Vale a pena ver de novo | Para cada conta, filmes já concluídos com sinais de interesse como favorito, nota alta ou nova reprodução |
+| Em alta | Crescimento recente de espectadores distintos com consumo significativo |
+
+As faixas de favoritos e notas dependem da etapa de preferências. Reassistidos e tendências dependem de eventos de reprodução e progresso. Definir janelas de tempo e amostras mínimas com cenários conhecidos antes de expor os rankings. Quando faltarem dados, manter os carrosséis por gênero disponíveis.
+
 ## Fluxo de commits
 
 O coordenador publica no GitHub cada mudança coerente após revisar o diff e executar as verificações pertinentes. Uma correção acompanha seu teste de regressão no mesmo commit. Decisões de produto podem ser publicadas no roteiro antes da implementação. Ao alternar de computador, atualizar a branch com `git pull --ff-only` antes de começar a editar.
