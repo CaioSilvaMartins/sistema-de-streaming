@@ -1,0 +1,340 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from './App';
+
+const profile = {
+  id: 210,
+  nome_completo: 'Ana Teste',
+  email: 'ana@example.test',
+  id_pais: 1,
+  perfil: 'cliente',
+};
+const password = 'senha-de-teste';
+const bearer = 'sessao-simulada';
+const resetToken = 'recuperacao-simulada-de-uso-unico';
+const fetchMock = vi.fn<typeof fetch>();
+
+type Handler = (path: string, request?: RequestInit) => Response | Promise<Response> | undefined;
+
+function setupFetch(handler: Handler) {
+  fetchMock.mockImplementation(async (input, request) => {
+    const url = new URL(String(input), window.location.origin);
+    const response = handler(url.pathname, request);
+    if (response) return response;
+    switch (url.pathname) {
+      case '/api/paises':
+        return Response.json([{ id: 1, codigo: 'BR', nome: 'Brasil' }]);
+      case '/api/generos':
+        return Response.json([]);
+      case '/api/filmes':
+        return Response.json({ itens: [], total: 0, pagina: 1, por_pagina: 12 });
+      default:
+        return Response.json({ detail: 'Solicitação inesperada no teste.' }, { status: 500 });
+    }
+  });
+}
+
+function click(name: string | RegExp) {
+  fireEvent.click(screen.getByRole('button', { name }));
+}
+
+function fill(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label, { selector: 'input, select' }), { target: { value } });
+}
+
+function authHeader(request?: RequestInit) {
+  return new Headers(request?.headers).get('Authorization');
+}
+
+function callsTo(endpoint: string) {
+  return fetchMock.mock.calls.filter(([url]) => String(url) === `/api/${endpoint}`);
+}
+
+function pendingResponse() {
+  let respond!: (result: Response) => void;
+  const promise = new Promise<Response>((resolve) => { respond = resolve; });
+  return { promise, respond };
+}
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('sessão de acesso', () => {
+  it.each([
+    ['503 sem JSON', () => new Response('Indisponível', { status: 503 })],
+    ['falha de rede', () => Promise.reject(new TypeError('Falha de rede'))],
+  ])('preserva a sessão em %s e permite consultar a conta novamente', async (_, fail) => {
+    sessionStorage.setItem('sessao', bearer);
+    setupFetch((path) => {
+      if (path === '/api/conta') return callsTo('conta').length === 1 ? fail() : Response.json(profile);
+    });
+    render(<App />);
+    click('Minha conta');
+
+    expect(screen.getByRole('status').textContent).toContain('Carregando sua conta');
+    expect((await screen.findByRole('alert')).textContent).toContain('Não foi possível carregar sua conta');
+    expect(sessionStorage.getItem('sessao')).toBe(bearer);
+    expect(screen.queryByRole('button', { name: 'Entrar' })).toBeNull();
+
+    click('Tentar novamente');
+
+    expect(await screen.findByRole('heading', { name: 'Olá, Ana Teste' })).toBeTruthy();
+    expect(callsTo('conta').map(([, request]) => authHeader(request))).toEqual([
+      `Bearer ${bearer}`, `Bearer ${bearer}`,
+    ]);
+  });
+
+  it('apaga a sessão em 401 e deixa de exibir a conta anterior', async () => {
+    sessionStorage.setItem('sessao', bearer);
+    const expired = pendingResponse();
+    setupFetch((path) => {
+      if (path === '/api/conta') {
+        return callsTo('conta').length === 1 ? Response.json(profile) : expired.promise;
+      }
+    });
+    render(<App />);
+    click('Minha conta');
+    expect(await screen.findByText(profile.email)).toBeTruthy();
+
+    click(/Voltar ao catálogo/);
+    click('Minha conta');
+    expect(screen.queryByText(profile.email)).toBeNull();
+    await act(async () => expired.respond(new Response(null, { status: 401 })));
+
+    expect(screen.getByRole('alert').textContent).toContain('Sessão inválida ou expirada');
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
+    expect(sessionStorage.getItem('sessao')).toBeNull();
+    expect(screen.queryByText(profile.email)).toBeNull();
+  });
+
+  it('entra e sai sem recarregar, com feedback e nova tentativa de logout após falha', async () => {
+    const login = pendingResponse();
+    const logout = pendingResponse();
+    setupFetch((path) => {
+      if (path === '/api/login') return login.promise;
+      if (path === '/api/conta') return Response.json(profile);
+      if (path === '/api/logout') {
+        return callsTo('logout').length === 1 ? new Response(null, { status: 503 }) : logout.promise;
+      }
+    });
+    render(<App />);
+    click('Minha conta');
+    fill('Email', profile.email);
+    fill('Senha', password);
+    click('Entrar');
+
+    expect(screen.getByRole('status').textContent).toContain('Enviando dados');
+    expect((screen.getByRole('button', { name: 'Aguarde…' }) as HTMLButtonElement).matches(':disabled')).toBe(true);
+    expect(JSON.parse(String(callsTo('login')[0][1]?.body))).toEqual({ email: profile.email, senha: password });
+    await act(async () => login.respond(Response.json({ token: bearer, tipo: 'bearer', expira_em_segundos: 28800 })));
+    expect(await screen.findByText(profile.email)).toBeTruthy();
+    expect(sessionStorage.getItem('sessao')).toBe(bearer);
+
+    click('Sair da conta');
+    expect((await screen.findByRole('alert')).textContent).toContain('Não foi possível encerrar');
+    expect(sessionStorage.getItem('sessao')).toBe(bearer);
+    click('Tentar sair novamente');
+    expect(screen.getByRole('status').textContent).toContain('Encerrando sessão');
+    await act(async () => logout.respond(new Response(null, { status: 204 })));
+
+    expect(screen.getByRole('status').textContent).toContain('Sessão encerrada');
+    expect(sessionStorage.getItem('sessao')).toBeNull();
+    expect(screen.queryByText(profile.email)).toBeNull();
+    expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('');
+    expect(callsTo('logout').map(([, request]) => authHeader(request))).toEqual([
+      `Bearer ${bearer}`, `Bearer ${bearer}`,
+    ]);
+    click(/Voltar ao catálogo/);
+    click('Minha conta');
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
+  });
+
+  it('limpa a sessão quando o logout responde 401', async () => {
+    sessionStorage.setItem('sessao', bearer);
+    setupFetch((path) => {
+      if (path === '/api/conta') return Response.json(profile);
+      if (path === '/api/logout') return new Response(null, { status: 401 });
+    });
+    render(<App />);
+    click('Minha conta');
+    fireEvent.click(await screen.findByRole('button', { name: 'Sair da conta' }));
+
+    expect(await screen.findByRole('button', { name: 'Entrar' })).toBeTruthy();
+    expect(sessionStorage.getItem('sessao')).toBeNull();
+    expect(screen.queryByText(profile.email)).toBeNull();
+  });
+
+  it.each([
+    [401, 'Email ou senha inválidos.'],
+    [429, 'Muitas tentativas. Aguarde e tente novamente.'],
+  ])('apresenta o erro de login %s sem criar sessão', async (status, message) => {
+    setupFetch((path) => {
+      if (path === '/api/login') return Response.json({ detail: 'Erro de login' }, { status });
+    });
+    render(<App />);
+    click('Minha conta');
+    fill('Email', profile.email);
+    fill('Senha', password);
+    click('Entrar');
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(sessionStorage.getItem('sessao')).toBeNull();
+    expect(callsTo('conta')).toHaveLength(0);
+  });
+
+  it('associa a validação 422 ao campo correspondente e leva o foco até ele', async () => {
+    setupFetch((path) => {
+      if (path === '/api/login') {
+        return Response.json({ detail: [{ loc: ['body', 'email'] }] }, { status: 422 });
+      }
+    });
+    render(<App />);
+    click('Minha conta');
+    fill('Email', 'ana@exemplo');
+    fill('Senha', password);
+    click('Entrar');
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Informe um email válido.');
+    const email = screen.getByLabelText('Email');
+    expect(email.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(email);
+  });
+});
+
+describe('cadastro e recuperação', () => {
+  it('envia o ID do país e volta para o login depois do cadastro, sem criar sessão', async () => {
+    setupFetch((path) => {
+      if (path === '/api/cadastro') {
+        return Response.json({ mensagem: 'Conta criada. Entre com seu email e senha.' }, { status: 201 });
+      }
+    });
+    render(<App />);
+    click('Minha conta');
+    click('Criar conta');
+    await screen.findByRole('option', { name: 'Brasil' });
+    fill('Nome completo', profile.nome_completo);
+    fill('Data de nascimento', '1990-01-01');
+    fill('País', '1');
+    fill('Email', profile.email);
+    fill('Senha', password);
+    click('Criar conta');
+
+    expect(await screen.findByText('Conta criada. Entre com seu email e senha.')).toBeTruthy();
+    expect(JSON.parse(String(callsTo('cadastro')[0][1]?.body))).toEqual({
+      nome_completo: profile.nome_completo,
+      data_nascimento: '1990-01-01',
+      email: profile.email,
+      senha: password,
+      id_pais: 1,
+    });
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
+    expect((screen.getByLabelText('Senha') as HTMLInputElement).value).toBe('');
+    expect(sessionStorage.getItem('sessao')).toBeNull();
+    expect(callsTo('login')).toHaveLength(0);
+  });
+
+  it('permite corrigir o email após um cadastro duplicado', async () => {
+    setupFetch((path) => {
+      if (path === '/api/cadastro') return new Response(null, { status: 409 });
+    });
+    render(<App />);
+    click('Minha conta');
+    click('Criar conta');
+    await screen.findByRole('option', { name: 'Brasil' });
+    fill('Nome completo', profile.nome_completo);
+    fill('Data de nascimento', '1990-01-01');
+    fill('País', '1');
+    fill('Email', profile.email);
+    fill('Senha', password);
+    click('Criar conta');
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Já existe uma conta');
+    expect(document.activeElement).toBe(screen.getByLabelText('Email'));
+    expect(sessionStorage.getItem('sessao')).toBeNull();
+  });
+
+  it('distingue falha de envio de recuperação e preserva a resposta genérica de sucesso', async () => {
+    const generic = 'Se a conta existir, as instruções serão enviadas.';
+    setupFetch((path) => {
+      if (path === '/api/recuperacao') {
+        return callsTo('recuperacao').length === 1
+          ? new Response(null, { status: 503 })
+          : Response.json({ mensagem: generic });
+      }
+    });
+    render(<App />);
+    click('Minha conta');
+    click('Esqueci minha senha');
+    fill('Email', profile.email);
+    click('Enviar instruções');
+    expect((await screen.findByRole('alert')).textContent).toContain('A recuperação está indisponível');
+
+    click('Enviar instruções');
+    expect(await screen.findByText(generic)).toBeTruthy();
+  });
+
+  it('redefine a senha pelo link, descarta sessão e não retém a credencial ao reabrir a conta', async () => {
+    sessionStorage.setItem('sessao', bearer);
+    window.history.replaceState(null, '', `/?recuperacao=${resetToken}&origem=email#inicio`);
+    setupFetch((path) => {
+      if (path === '/api/redefinir-senha') return Response.json({ mensagem: 'Senha alterada. Entre novamente.' });
+    });
+    render(<App />);
+    expect(screen.getByRole('heading', { name: 'Defina uma nova senha' })).toBeTruthy();
+    expect(window.location.search).toBe('?origem=email');
+    expect(window.location.hash).toBe('#inicio');
+    fill('Senha', password);
+    click('Alterar senha');
+
+    expect(await screen.findByText('Senha alterada. Entre novamente.')).toBeTruthy();
+    expect(JSON.parse(String(callsTo('redefinir-senha')[0][1]?.body))).toEqual({ token: resetToken, senha: password });
+    expect(callsTo('conta')).toHaveLength(0);
+    expect(sessionStorage.getItem('sessao')).toBeNull();
+    expect((screen.getByLabelText('Senha') as HTMLInputElement).value).toBe('');
+
+    click(/Voltar ao catálogo/);
+    click('Minha conta');
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Alterar senha' })).toBeNull();
+    expect(callsTo('redefinir-senha')).toHaveLength(1);
+  });
+
+  it('oferece nova recuperação após link expirado ou já usado sem reenviá-lo', async () => {
+    window.history.replaceState(null, '', `/?recuperacao=${resetToken}`);
+    setupFetch((path) => {
+      if (path === '/api/redefinir-senha') return new Response(null, { status: 400 });
+    });
+    render(<App />);
+    fill('Senha', password);
+    click('Alterar senha');
+
+    expect((await screen.findByRole('alert')).textContent).toContain('expirou ou já foi usado');
+    expect(screen.queryByRole('button', { name: 'Alterar senha' })).toBeNull();
+    click('Solicitar novo link');
+    expect(screen.getByRole('button', { name: 'Enviar instruções' })).toBeTruthy();
+    await waitFor(() => expect(callsTo('redefinir-senha')).toHaveLength(1));
+  });
+});
+
+it('mantém o filtro por país do catálogo ao abrir e fechar a conta', async () => {
+  setupFetch(() => undefined);
+  render(<App />);
+  await screen.findByRole('option', { name: 'Brasil' });
+  fill('País', '1');
+  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/filmes?pagina=1&pais=1')).toBe(true));
+
+  click('Minha conta');
+  click(/Voltar ao catálogo/);
+
+  expect((screen.getByLabelText('País') as HTMLSelectElement).value).toBe('1');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Minha conta' }));
+});
