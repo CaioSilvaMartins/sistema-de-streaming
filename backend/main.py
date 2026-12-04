@@ -1,32 +1,36 @@
 """API de leitura do catálogo existente. Configure MYSQL_* no ambiente."""
-import os
-from contextlib import contextmanager
-
 import mysql.connector
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from .accounts import router as accounts_router
+from .config import origens_frontend
+from .database import cursor
 
 app = FastAPI(title="Catálogo de streaming", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=[os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")], allow_methods=["GET"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origens_frontend(),
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["Retry-After"],
+)
+app.include_router(accounts_router)
 
-@contextmanager
-def cursor():
-    connection = mysql.connector.connect(host=os.getenv("MYSQL_HOST", "127.0.0.1"), port=int(os.getenv("MYSQL_PORT", "3306")), user=os.getenv("MYSQL_USER", "root"), password=os.getenv("MYSQL_PASSWORD", ""), database=os.getenv("MYSQL_DATABASE", "sistema_streaming"), connection_timeout=5)
-    cur = connection.cursor(dictionary=True)
-    try:
-        yield cur
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        cur.close()
-        connection.close()
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    # O valor original pode conter senha ou token.
+    detalhes = [
+        {campo: erro[campo] for campo in ("type", "loc", "msg")}
+        for erro in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": detalhes})
 
 @app.exception_handler(mysql.connector.Error)
 async def database_error(request, exc):
-    from fastapi.responses import JSONResponse
-    return JSONResponse(status_code=503, content={"detail": "Não foi possível consultar o catálogo. Tente novamente mais tarde."})
+    return JSONResponse(status_code=503, content={"detail": "Serviço temporariamente indisponível. Tente novamente mais tarde."})
 
 @app.get("/api/generos")
 def generos():
@@ -77,7 +81,3 @@ def filme(filme_id: int, pais: int | None = Query(default=None, gt=0)):
         cur.execute("SELECT g.id, g.tipo FROM genero g JOIN filme_genero fg ON fg.id_genero=g.id WHERE fg.id_filme=%s ORDER BY g.tipo", (filme_id,))
         item["generos"] = cur.fetchall()
         return item
-
-# Importação após a criação da aplicação e do gerenciador de conexão.
-from .accounts import router as accounts_router
-app.include_router(accounts_router)
