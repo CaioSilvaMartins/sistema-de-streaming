@@ -103,7 +103,18 @@ Os endpoints abaixo já usam país: `pais(id, codigo, nome)`, `cliente.id_pais` 
 - `GET /api/filmes/{id}?pais=1`: detalhes e gêneros; retorna 404 se o filme não existir ou não estiver disponível no país selecionado.
 - Parâmetros fora dos limites retornam 422; indisponibilidade do banco retorna 503 sem expor credenciais.
 
-Os próximos marcos estão no roteiro da aplicação. O catálogo atual permite explorar os dados demonstrativos enquanto avançam os fluxos de preferências, assinaturas e reprodução.
+### Favoritos e avaliações
+
+O detalhe do filme exibe a média e o total de avaliações. Depois de entrar, você pode salvar ou remover um favorito, dar uma nota inteira de 1 a 5 e alterar sua avaliação. A coleção em **Minha conta → Meus favoritos** é paginada e ordenada pela data em que cada filme foi salvo.
+
+- `GET /api/filmes/{id}/preferencias` retorna o favorito e a nota da conta.
+- `PUT /api/filmes/{id}/favorito` adiciona o favorito, e `DELETE` o remove.
+- `PUT /api/filmes/{id}/avaliacao` recebe `nota` e retorna a nota atual com o resumo atualizado.
+- `GET /api/favoritos?pagina=1` retorna a coleção pessoal, incluindo a data de cada favorito.
+
+Essas rotas usam a identidade do token bearer. Cada conta mantém, por filme, até um favorito e uma avaliação atual.
+
+Os próximos marcos de assinaturas e reprodução estão no roteiro da aplicação.
 
 ## Contas e migrações
 

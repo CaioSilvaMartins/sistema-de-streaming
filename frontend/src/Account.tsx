@@ -15,6 +15,7 @@ type Props = {
   resetToken: string | null;
   onDiscardReset: () => void;
   onClose: () => void;
+  onOpenFavorites: () => void;
 };
 
 const formTitles: Record<FormMode, string> = {
@@ -75,7 +76,7 @@ function FeedbackMessage({ feedback }: { feedback: Feedback }) {
   return <p id="account-feedback" role={feedback.kind === 'error' ? 'alert' : 'status'}>{feedback.message}</p>;
 }
 
-function AccountDetails({ auth }: { auth: AuthSession }) {
+function AccountDetails({ auth, onOpenFavorites }: { auth: AuthSession; onOpenFavorites: () => void }) {
   const { state } = auth;
   if (state.status === 'signing-out') return <p role="status">Encerrando sessão…</p>;
   if (state.status === 'checking' || state.status === 'unchecked') {
@@ -86,7 +87,10 @@ function AccountDetails({ auth }: { auth: AuthSession }) {
   return (
     <div className="account-details">
       {state.status === 'authenticated' ? (
-        <p>{state.account.email}</p>
+        <>
+          <p>{state.account.email}</p>
+          <p><button type="button" className="preference-action" onClick={onOpenFavorites}>Meus favoritos</button></p>
+        </>
       ) : (
         <>
           <p role="alert">Não foi possível carregar sua conta. Tente novamente.</p>
@@ -103,7 +107,7 @@ function AccountDetails({ auth }: { auth: AuthSession }) {
   );
 }
 
-export function Account({ auth, countries, onRetryCountries, resetToken, onDiscardReset, onClose }: Props) {
+export function Account({ auth, countries, onRetryCountries, resetToken, onDiscardReset, onClose, onOpenFavorites }: Props) {
   const [formMode, setFormMode] = useState<FormMode | null>(() => resetToken === null ? null : 'redefinir');
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [busy, setBusy] = useState(false);
@@ -212,7 +216,7 @@ export function Account({ auth, countries, onRetryCountries, resetToken, onDisca
         <p role="status">Sessão encerrada.</p>
       ) : null}
 
-      {mode === 'conta' ? <AccountDetails auth={auth} /> : null}
+      {mode === 'conta' ? <AccountDetails auth={auth} onOpenFavorites={onOpenFavorites} /> : null}
       {resetUnavailable ? <p role="alert">{invalidLink}</p> : null}
       {mode !== 'conta' && !resetUnavailable ? (
         <form className="account-form" key={mode} onSubmit={submit} ref={form}>

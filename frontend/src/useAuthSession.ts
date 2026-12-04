@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { accountApi, HttpError, type Conta, type Credenciais } from './api';
 
 const SESSION_KEY = 'sessao';
@@ -74,6 +74,14 @@ export function useAuthSession() {
     setState({ status: 'anonymous', notice });
   }
 
+  const expireSession = useCallback((token: string) => {
+    if (sessionStorage.getItem(SESSION_KEY) !== token) return;
+    sessionStorage.removeItem(SESSION_KEY);
+    setState((current) => 'token' in current && current.token === token
+      ? { status: 'anonymous', notice: 'expired' }
+      : current);
+  }, []);
+
   async function logout() {
     if (state.status !== 'authenticated' && state.status !== 'account-unavailable') return;
 
@@ -89,7 +97,7 @@ export function useAuthSession() {
     discardSession('signed-out');
   }
 
-  return { state, checkAccount, login, logout, discardSession };
+  return { state, checkAccount, login, logout, discardSession, expireSession };
 }
 
 export type AuthSession = ReturnType<typeof useAuthSession>;

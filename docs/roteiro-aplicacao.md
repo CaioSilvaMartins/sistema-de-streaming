@@ -16,7 +16,7 @@ O catálogo usa FastAPI e React e começa com carrosséis por gênero. O filtro 
 
 Cadastro, login, logout e recuperação foram integrados no código. A API passou pelos testes com MySQL 8.0.46 descartável, inclusive de concorrência. A interface passou pelos testes com API simulada. No Chrome, o catálogo carregou e foi possível cadastrar, entrar, consultar a conta e sair com a API ligada ao MySQL de teste. A aplicação da migração no banco principal e a entrega por SMTP real permanecem pendentes.
 
-Favoritos, avaliações, contratação demonstrativa, player, progresso e administração ainda precisam ser implementados na aplicação. As consultas analíticas precisam ser conferidas com cenários de resultado conhecido.
+Favoritos e avaliações estão disponíveis na ficha do filme. A coleção pessoal fica em Minha conta. A API passou pelo teste de isolamento entre contas e o fluxo de salvar, consultar e remover um favorito foi conferido no Chrome com MySQL de teste. Contratação demonstrativa, player, progresso e administração são os próximos marcos. As consultas analíticas precisam ser conferidas com cenários de resultado conhecido.
 
 ## Escopo da primeira versão
 
@@ -55,7 +55,7 @@ Os agentes compartilham os arquivos deste projeto. Esta divisão não cria branc
 | 1. Preparação | Organizar conexão, configuração e contratos de erro | Organizar cliente HTTP, tipos e autenticação compartilhada | Definir baseline e execução controlada de migrações | Coordenador fecha contratos e procedimento reproduzível |
 | 2. Catálogo | Consultar uma seleção limitada por gênero e país e manter a busca paginada | Apresentar carrosséis por gênero na página inicial e listagem na busca | Conferir filmes com vários gêneros e disponibilidade em cada país | Validar o catálogo atual durante a etapa de contas e entregar os carrosséis no marco do catálogo |
 | 3. Contas | Autenticação, autorização, expiração e recuperação implementadas | Estados de acesso, cadastro, conta e recuperação testados com API simulada | Migrações e concorrência verificadas em MySQL descartável | Cadastro, login, conta e logout conferidos no Chrome com API e MySQL de teste. Entrega real por SMTP depende do ambiente |
-| 4. Preferências | Operações autenticadas de favorito e nota | Controles nos detalhes e coleção pessoal | Conferir unicidade, médias e requisições repetidas | Depende de contas validadas e contratos autenticados |
+| 4. Preferências | Operações autenticadas de favorito e nota | Controles nos detalhes e coleção pessoal | Unicidade, médias e requisições repetidas verificadas em MySQL | Fluxo de favorito, nota e coleção conferido no Chrome |
 | 5. Assinaturas | Transações de contratação, troca e cancelamento | Planos, ações e histórico | Precisão temporal e cenários concorrentes sem sobreposição | Definir vigência antes de implementar as operações |
 | 6. Reprodução | Autorizar mídia e registrar consumo/progresso | Player e retomada | Esquema de mídia, progresso, vigência e país histórico | Depende de contas, assinatura, disponibilidade e mídia autorizada |
 | 7. Administração | Endpoints protegidos, manutenção e auditoria | Telas administrativas e indicadores | Conferir indicadores e justificar índices | Depende de permissões administrativas e contratos de catálogo/mídia |
@@ -267,4 +267,4 @@ O coordenador publica no GitHub cada mudança coerente após revisar o diff e ex
 
 ## Próxima ação
 
-Avançar para os fluxos autenticados de favoritos e avaliações. Aplicar as migrações no ambiente de desenvolvimento quando for usar o banco principal e validar a entrega de email quando houver um serviço SMTP configurado.
+Avançar para planos e histórico de assinaturas. Definir a vigência de contratação, troca e cancelamento e testar operações concorrentes que preservem os períodos anteriores. Aplicar as migrações no ambiente de desenvolvimento quando for usar o banco principal e validar a entrega de email quando houver um serviço SMTP configurado.

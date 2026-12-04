@@ -381,3 +381,78 @@ it('busca no catálogo do país sem exigir seleção de gênero', async () => {
   await screen.findByText(/Nenhum filme encontrado/);
   expect(fetchMock.mock.calls.some(([url]) => url === '/api/filmes?pagina=1&busca=filme&pais=1')).toBe(true);
 });
+
+describe('favoritos e avaliações', () => {
+  const movie = {
+    id: 24, titulo: 'Uma longa viagem', ano_lancamento: 2020, duracao: 100,
+    classificacao_indicativa: 12, sinopse: 'Uma aventura.', idioma_original: 'Português',
+    produtora: 'Estúdio', generos: [{ id: 7, tipo: 'Aventura' }],
+  };
+
+  it('persiste favorito e nota e abre a coleção pela conta', async () => {
+    sessionStorage.setItem('sessao', bearer);
+    let favorite = false;
+    let rating: number | null = null;
+    setupFetch((path, request) => {
+      if (path === '/api/carrosseis') return Response.json([{ ...movie.generos[0], itens: [movie] }]);
+      if (path === '/api/filmes/24') {
+        return Response.json({ ...movie, avaliacoes: { media: rating, quantidade: rating ? 1 : 0 } });
+      }
+      expect(request).toBeDefined();
+      if (!['/api/conta', '/api/filmes/24/preferencias', '/api/filmes/24/favorito',
+        '/api/filmes/24/avaliacao', '/api/favoritos'].includes(path)) return;
+      expect(authHeader(request)).toBe('Bearer ' + bearer);
+      switch (path) {
+        case '/api/conta':
+          return Response.json(profile);
+        case '/api/filmes/24/preferencias':
+          return Response.json({ favorito: favorite, nota: rating });
+        case '/api/filmes/24/favorito':
+          expect(['PUT', 'DELETE']).toContain(request?.method);
+          favorite = request?.method === 'PUT';
+          return new Response(null, { status: 204 });
+        case '/api/filmes/24/avaliacao':
+          expect(request?.method).toBe('PUT');
+          rating = JSON.parse(String(request?.body)).nota;
+          return Response.json({ nota: rating, avaliacoes: { media: rating, quantidade: 1 } });
+        case '/api/favoritos':
+          return Response.json({ itens: favorite ? [{ ...movie, favoritado_em: '2026-12-04' }] : [],
+            total: Number(favorite), por_pagina: 12 });
+      }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /Uma longa viagem/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar aos favoritos' }));
+    await screen.findByText('Filme adicionado aos favoritos.');
+    fill('Sua nota', '5');
+    click('Salvar nota');
+    await screen.findByText('Sua avaliação foi salva.');
+    expect(screen.getByText('5 de 5')).toBeTruthy();
+    expect(screen.getByText(/1 avaliação/)).toBeTruthy();
+
+    click('Minha conta');
+    fireEvent.click(await screen.findByRole('button', { name: 'Meus favoritos' }));
+    expect(await screen.findByRole('heading', { name: 'Meus favoritos' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /Uma longa viagem/ }));
+    expect((await screen.findByLabelText('Sua nota') as HTMLSelectElement).value).toBe('5');
+    click('Remover dos favoritos');
+    await screen.findByText('Filme removido dos favoritos.');
+    click(/Voltar aos favoritos/);
+    expect(await screen.findByText('Nenhum filme nesta página.')).toBeTruthy();
+  });
+
+  it('mostra a média a visitantes e pede login para interagir', async () => {
+    setupFetch((path) => {
+      if (path === '/api/carrosseis') return Response.json([{ ...movie.generos[0], itens: [movie] }]);
+      if (path === '/api/filmes/24') {
+        return Response.json({ ...movie, avaliacoes: { media: 4.5, quantidade: 2 } });
+      }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /Uma longa viagem/ }));
+    expect(await screen.findByText('4,5 de 5')).toBeTruthy();
+    expect(callsTo('filmes/24/preferencias')).toHaveLength(0);
+    click('Entrar para favoritar ou avaliar');
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy();
+  });
+});
