@@ -20,3 +20,6 @@ tmp/
 
 # Dados locais do MySQL (compartilhar estrutura e gerador por codigo)
 mysql-data/
+output/backups/
+dist/
+*.tsbuildinfo
