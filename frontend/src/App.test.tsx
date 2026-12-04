@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 
@@ -25,6 +25,8 @@ function setupFetch(handler: Handler) {
       case '/api/paises':
         return Response.json([{ id: 1, codigo: 'BR', nome: 'Brasil' }]);
       case '/api/generos':
+        return Response.json([]);
+      case '/api/carrosseis':
         return Response.json([]);
       case '/api/filmes':
         return Response.json({ itens: [], total: 0, pagina: 1, por_pagina: 12 });
@@ -330,11 +332,52 @@ it('mantém o filtro por país do catálogo ao abrir e fechar a conta', async ()
   render(<App />);
   await screen.findByRole('option', { name: 'Brasil' });
   fill('País', '1');
-  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/filmes?pagina=1&pais=1')).toBe(true));
+  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/carrosseis?pais=1')).toBe(true));
 
   click('Minha conta');
   click(/Voltar ao catálogo/);
 
   expect((screen.getByLabelText('País') as HTMLSelectElement).value).toBe('1');
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Minha conta' }));
+});
+
+it('atualiza os carrosséis pelo país e abre a lista paginada do gênero', async () => {
+  const aventura = { id: 7, tipo: 'Aventura' };
+  const movie = { id: 24, titulo: 'Uma longa viagem', ano_lancamento: 2020, duracao: 100 };
+  setupFetch((path) => {
+    if (path === '/api/generos') return Response.json([aventura]);
+    if (path === '/api/carrosseis') return Response.json([{ ...aventura, itens: [movie] }]);
+    if (path === '/api/filmes') return Response.json({ itens: [movie], total: 13, pagina: 1, por_pagina: 12 });
+  });
+  render(<App />);
+  await screen.findByRole('option', { name: 'Brasil' });
+  const row = await screen.findByRole('region', { name: 'Aventura' });
+  expect(within(row).getByRole('button', { name: /Uma longa viagem/ })).toBeTruthy();
+  expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/filmes?'))).toBe(false);
+
+  fill('País', '1');
+  await screen.findByRole('region', { name: 'Aventura' });
+  expect(callsTo('carrosseis')).toHaveLength(1);
+  expect(fetchMock.mock.calls.some(([url]) => url === '/api/carrosseis?pais=1')).toBe(true);
+  click('Ver todos: Aventura');
+  await screen.findByText('13 resultados');
+  expect(fetchMock.mock.calls.some(([url]) => url === '/api/filmes?pagina=1&genero=7&pais=1')).toBe(true);
+
+  click(/Próxima/);
+  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/filmes?pagina=2&genero=7&pais=1')).toBe(true));
+  fill('Buscar por título', 'viagem');
+  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/filmes?pagina=1&busca=viagem&genero=7&pais=1')).toBe(true));
+  click(/Voltar aos gêneros/);
+  await screen.findByRole('region', { name: 'Aventura' });
+  expect((screen.getByLabelText('País') as HTMLSelectElement).value).toBe('1');
+});
+
+it('busca no catálogo do país sem exigir seleção de gênero', async () => {
+  setupFetch(() => undefined);
+  render(<App />);
+  await screen.findByRole('option', { name: 'Brasil' });
+  fill('País', '1');
+  fill('Buscar por título', 'filme');
+  await screen.findByText(/Nenhum filme encontrado/);
+  expect(fetchMock.mock.calls.some(([url]) => url === '/api/filmes?pagina=1&busca=filme&pais=1')).toBe(true);
 });

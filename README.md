@@ -61,7 +61,7 @@ O catálogo contém 500 filmes fictícios. A carga ampliada gera 1.000 clientes 
 
 ## Aplicação de catálogo em desenvolvimento
 
-O primeiro fluxo da aplicação está em `backend/` (FastAPI) e `frontend/` (React, TypeScript e Vite). Ele consulta as tabelas existentes: busca literal por título, filtros combinados por gênero e país, paginação e detalhes. A seleção de país também limita os detalhes acessíveis pelo catálogo. As imagens dos cartões são ilustrações geradas pela interface; não são capas de filmes.
+O catálogo usa FastAPI em `backend/` e React, TypeScript e Vite em `frontend/`. A página inicial exibe carrosséis por gênero com os títulos disponíveis no país selecionado. A busca e a opção “Ver todos” abrem a lista paginada, com filtros por título, gênero e país. Os detalhes também respeitam a seleção de país. Os cartões usam ilustrações geradas pela interface.
 
 ### Preparação e execução local
 
@@ -98,6 +98,7 @@ Abra o endereço exibido pelo Vite (normalmente `http://localhost:5173`). O serv
 Os endpoints abaixo já usam país: `pais(id, codigo, nome)`, `cliente.id_pais` e `filme_pais`. A [arquitetura de países](docs/arquitetura-paises.md) documenta evoluções futuras, incluindo vigência e país histórico da sessão. A filtragem pública atual não autoriza reprodução.
 
 - `GET /api/generos` e `GET /api/paises`: opções dos filtros.
+- `GET /api/carrosseis?pais=1` retorna até oito títulos por gênero em ordem de título. O país é opcional e gêneros vazios ficam fora da resposta.
 - `GET /api/filmes?busca=&genero=1&pais=1&pagina=1&por_pagina=12`: lista e total; filtros são opcionais, combinados e a busca trata `%` e `_` como caracteres literais. Páginas começam em 1, com até 50 itens.
 - `GET /api/filmes/{id}?pais=1`: detalhes e gêneros; retorna 404 se o filme não existir ou não estiver disponível no país selecionado.
 - Parâmetros fora dos limites retornam 422; indisponibilidade do banco retorna 503 sem expor credenciais.

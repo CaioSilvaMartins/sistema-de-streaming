@@ -12,7 +12,7 @@ O objetivo é desenvolver uma aplicação de streaming para portfólio, com inte
 
 O repositório contém os modelos, a criação de 11 tabelas MySQL, o gerador, sementes, consultas SQL e verificações de integridade. País é a unidade geográfica do cadastro e do catálogo.
 
-API FastAPI e interface React já estão implementadas para catálogo, busca, filtros por gênero e país, paginação e detalhes. O frontend compilou e o catálogo foi aberto no navegador com dados reais do MySQL. A combinação de todos os filtros, os estados de falha, a navegação por teclado e o uso em telas menores ainda precisam de verificação conjunta.
+O catálogo usa FastAPI e React e começa com carrosséis por gênero. O filtro por país vale nas faixas, na busca paginada e nos detalhes. A seleção por país, o limite por faixa e a disponibilidade foram conferidos com MySQL. No Chrome com largura de 390 px, foram verificados rolagem das faixas, foco do cartão, filtro, detalhes, “Ver todos” e busca.
 
 Cadastro, login, logout e recuperação foram integrados no código. A API passou pelos testes com MySQL 8.0.46 descartável, inclusive de concorrência. A interface passou pelos testes com API simulada. No Chrome, o catálogo carregou e foi possível cadastrar, entrar, consultar a conta e sair com a API ligada ao MySQL de teste. A aplicação da migração no banco principal e a entrega por SMTP real permanecem pendentes.
 
@@ -148,7 +148,7 @@ Entregar a primeira funcionalidade completa usando os filmes e relacionamentos j
 
 Backend com listagem paginada, busca por título, filtros por gênero e país e detalhes do filme.
 
-A página inicial terá um carrossel horizontal por gênero com títulos disponíveis no país selecionado. Cada faixa traz o nome do gênero, uma seleção limitada de filmes e a ação “Ver todos” para abrir a listagem paginada daquele gênero. A busca por título continua disponível em todo o catálogo do país. Abrir um cartão leva aos detalhes do filme.
+A página inicial oferece um carrossel horizontal por gênero com até oito títulos disponíveis no país selecionado. Cada faixa traz o nome do gênero e a ação “Ver todos” para abrir a listagem paginada daquele gênero. A busca por título cobre o catálogo do país e pode ser combinada com o filtro de gênero. Abrir um cartão leva aos detalhes do filme.
 
 Omitir gêneros vazios. Um filme associado a dois gêneros pode aparecer nas duas faixas e deve aparecer uma única vez em cada uma. Carregar apenas os títulos necessários à página inicial. Permitir percorrer cada faixa por toque e teclado.
 
@@ -256,4 +256,4 @@ O coordenador publica no GitHub cada mudança coerente após revisar o diff e ex
 
 ## Próxima ação
 
-Aplicar as migrações no ambiente de desenvolvimento quando for usar o banco principal. Avançar para os carrosséis por gênero e para os primeiros fluxos autenticados de favoritos e avaliações. Validar a entrega de email quando houver um serviço SMTP configurado.
+Avançar para os fluxos autenticados de favoritos e avaliações. Aplicar as migrações no ambiente de desenvolvimento quando for usar o banco principal e validar a entrega de email quando houver um serviço SMTP configurado.
