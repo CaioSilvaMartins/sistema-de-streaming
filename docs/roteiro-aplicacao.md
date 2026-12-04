@@ -1,0 +1,259 @@
+# Roteiro de desenvolvimento da aplicação de streaming
+
+*Da base de dados à primeira versão publicada*
+
+Atualizado em 04/12/2026: estado da aplicação e divisão de trabalho entre agentes.
+
+A estrutura atual de país e as próximas evoluções estão em [arquitetura-paises.md](arquitetura-paises.md). A divisão abaixo segue as nove etapas e distingue implementação existente de validação concluída.
+
+O objetivo é desenvolver uma aplicação de streaming para portfólio, com interface, API, banco de dados e reprodução de vídeos autorizados. A implementação avança por funcionalidades completas: cada marco conecta frontend e backend e inclui verificações antes de iniciar o seguinte.
+
+## Ponto de partida
+
+O repositório contém os modelos, a criação de 11 tabelas MySQL, o gerador, sementes, consultas SQL e verificações de integridade. País é a unidade geográfica do cadastro e do catálogo.
+
+API FastAPI e interface React já estão implementadas para catálogo, busca, filtros por gênero e país, paginação e detalhes. O frontend compilou e o catálogo foi aberto no navegador com dados reais do MySQL. A combinação de todos os filtros, os estados de falha, a navegação por teclado e o uso em telas menores ainda precisam de verificação conjunta.
+
+Cadastro, login, logout e recuperação possuem código e telas, mas o fluxo integrado ainda não foi validado. Na última inspeção da base local, as três tabelas de `sql/migracoes/001_contas.sql` ainda não estavam presentes. Não confundir tela disponível com funcionalidade concluída.
+
+Favoritos, avaliações, contratação demonstrativa, player, progresso e administração ainda precisam ser implementados na aplicação. As consultas analíticas precisam ser conferidas com cenários de resultado conhecido.
+
+## Escopo da primeira versão
+
+A primeira versão permitirá criar uma conta, explorar o catálogo por país, consultar detalhes, escolher um plano demonstrativo, favoritar, avaliar, assistir a vídeos autorizados e retomar a reprodução. A administração permitirá manter catálogo e mídia e acompanhar indicadores.
+
+Os planos não terão cobrança real nesta versão. Pagamentos, renovação financeira, recomendação avançada e proteção de conteúdo por DRM ficam para evoluções posteriores. Hospedagem e armazenamento de mídia serão escolhidos antes da publicação, considerando custos e requisitos.
+
+## Tecnologias propostas
+
+A combinação abaixo é uma proposta de implementação. As versões e ferramentas de acesso ao banco serão definidas na preparação do ambiente.
+
+| Camada | Proposta |
+| --- | --- |
+| Backend | Python com FastAPI e API documentada |
+| Frontend | React com TypeScript e Vite |
+| Dados | MySQL com migrações versionadas |
+| Organização | Uma API modular e um frontend no mesmo repositório |
+
+## Coordenação e divisão entre agentes
+
+A coordenação permanece no chat principal. A revisão inicial das três áreas foi concluída. A rodada de implementação de contas/acesso foi iniciada com três novos subagentes, respeitando as fronteiras abaixo.
+
+| Responsável | Área principal | Limite de edição nas próximas rodadas |
+| --- | --- | --- |
+| Coordenador | Prioridades, decisões de produto, contratos, integração e documentação | `README.md`, `docs/` e arquivos compartilhados de infraestrutura; revisa mudanças entre áreas |
+| Backend | API, autenticação, permissões e regras de negócio | `backend/`, incluindo testes unitários e HTTP |
+| Frontend | Interface, navegação, estados e acessibilidade | `frontend/`, incluindo testes de componentes e configuração do frontend |
+| Dados/testes | Esquema, migrações, sementes, carga e cenários MySQL | `sql/`, `scripts/`, `seeds/` e testes de integração MySQL/concorrência em diretório próprio quando criados |
+
+Os agentes compartilham os arquivos deste projeto. Esta divisão não cria branches ou worktrees isolados. Ninguém altera a área de outro agente sem coordenar antes; apenas o coordenador consolida o roteiro e os contratos. Testes da API pertencem ao backend, testes de componentes ao frontend e cenários MySQL/concorrência a dados/testes.
+
+### Responsabilidades nas nove etapas
+
+| Etapa | Backend | Frontend | Dados/testes | Integração e dependências |
+| --- | --- | --- | --- | --- |
+| 1. Preparação | Organizar conexão, configuração e contratos de erro | Organizar cliente HTTP, tipos e autenticação compartilhada | Definir baseline e execução controlada de migrações | Coordenador fecha contratos e procedimento reproduzível |
+| 2. Catálogo | Consultar uma seleção limitada por gênero e país e manter a busca paginada | Apresentar carrosséis por gênero na página inicial e listagem na busca | Conferir filmes com vários gêneros e disponibilidade em cada país | Validar o catálogo atual durante a etapa de contas e entregar os carrosséis no marco do catálogo |
+| 3. Contas | Concluir autenticação, autorização, expiração e recuperação | Concluir estados de acesso, cadastro, conta e recuperação | Preparar as tabelas de contas e cenários de integridade/concorrência | Próximo marco; depende da preparação do banco e dos contratos de sessão |
+| 4. Preferências | Operações autenticadas de favorito e nota | Controles nos detalhes e coleção pessoal | Conferir unicidade, médias e requisições repetidas | Depende de contas validadas e contratos autenticados |
+| 5. Assinaturas | Transações de contratação, troca e cancelamento | Planos, ações e histórico | Precisão temporal e cenários concorrentes sem sobreposição | Definir vigência antes de implementar as operações |
+| 6. Reprodução | Autorizar mídia e registrar consumo/progresso | Player e retomada | Esquema de mídia, progresso, vigência e país histórico | Depende de contas, assinatura, disponibilidade e mídia autorizada |
+| 7. Administração | Endpoints protegidos, manutenção e auditoria | Telas administrativas e indicadores | Conferir indicadores e justificar índices | Depende de permissões administrativas e contratos de catálogo/mídia |
+| 8. Verificação | Corrigir falhas de API, segurança e regras | Corrigir falhas de interface e acessibilidade | Executar integração, integridade e concorrência | Coordenador confere os fluxos completos; testes também acompanham as etapas anteriores |
+| 9. Publicação | Preparar execução, logs e configuração de produção | Build e conferência na hospedagem | Conferir migrações e recuperação operacional | Coordenador integra configuração, documentação e validação do ambiente publicado |
+
+### Próxima rodada de implementação
+
+O marco é concluir preparação e contas/acesso, mantendo o catálogo funcionando. Não iniciar player, assinaturas ou preferências antes de validar essa base.
+
+| Tarefa | Responsável | Entrega e aceite | Dependência |
+| --- | --- | --- | --- |
+| CO-01 | Coordenador | Fechar contrato de sessão, erros e permissões; registrar decisões comuns às três áreas | Revisões desta rodada concluídas |
+| DA-01 | Dados/testes | Preparar migrações para base nova e existente; reconhecer aplicação anterior e detectar aplicação parcial; preservar dados/IDs e não atribuir senhas aos clientes sintéticos | CO-01; executar inicialmente em ambiente MySQL de teste |
+| BE-01 | Backend | Validar cadastro com país, login, conta, ausência/expiração de token, logout e redefinição de uso único com revogação; testes unitários/HTTP e integração coordenada | CO-01; integração com MySQL após DA-01 |
+| FE-01 | Frontend | Compartilhar estado de autenticação; tratar 401 como sessão inválida, mas preservar sessão em falha de rede/503 e oferecer nova tentativa; testes de componentes | CO-01; estados e componentes podem avançar em paralelo com DA-01/BE-01 |
+| IN-01 | Coordenador com os três agentes | Conferir o fluxo completo de contas e a regressão do catálogo; atualizar o estado das etapas 1, 2 e 3 com evidências | DA-01, BE-01 e FE-01 |
+
+No contrato a implementar, uma conta pode existir antes da contratação de plano. A reprodução exigirá assinatura vigente. Dados/testes deve alinhar o modelo e distinguir as verificações da carga demonstrativa das regras permanentes da aplicação; o verificador atual ainda trata cliente sem assinatura como problema. Não criar uma assinatura fictícia apenas para passar nessa verificação.
+
+O frontend atualmente trata qualquer falha em `/conta` como expiração; FE-01 corrige essa distinção. O CORS do backend atualmente permite apenas GET: precisa ser revisto para hospedagem em origens diferentes. O proxy do Vite mantém a interface local na mesma origem; não foi constatada falha local por esse motivo.
+
+Recuperação de senha deve ser testada com transporte controlado. Entrega real depende de configuração SMTP e de sua validação, não apenas de uma resposta de sucesso da API.
+
+### Esforço, skills e evidências
+
+Na revisão inicial, os agentes herdaram o modelo e o esforço do coordenador. Para a implementação, a configuração solicitada é Astra/Alto no chat coordenador, selecionada no aplicativo, e `gpt-6.2-sol` com esforço `high` nos três subagentes. Os parâmetros de modelo/esforço dos subagentes foram definidos explicitamente na criação, em vez de depender de herança. A seleção do modelo do chat principal é independente dessa configuração. A [documentação de subagentes](https://learn.chatgpt.com/docs/agent-configuration/subagents) explica o acompanhamento da atividade no aplicativo.
+
+| Agente | Skill consultada na revisão inicial | Aplicação efetiva naquela revisão |
+| --- | --- | --- |
+| Backend | Nenhuma skill especializada de FastAPI/backend está disponível no catálogo da sessão | Leitura de código, contratos e testes existentes; não foi forçada uma skill de outro domínio |
+| Frontend | `sites:sites`, arquivo `Sites/SKILL.md` da instalação | Consultada para verificar pertinência; o fluxo de criação/publicação não se aplica à revisão estática deste app React local |
+| Dados/testes | Nenhuma skill especializada de MySQL/testes está disponível no catálogo da sessão | Leitura de esquema, migração, gerador e verificações; sem executar SQL nesta rodada |
+| Coordenador | `openai-docs` e documentação oficial de subagentes | Conferência das regras de esforço e acompanhamento; consolidação neste roteiro |
+
+Cada próxima tarefa deve informar no início escopo, arquivos sob sua responsabilidade, configuração de esforço conhecida e skills pertinentes. Uma skill aplicável deve ser lida e anunciada antes do uso. O relatório final deve distinguir skill consultada de aplicada, apontar evidências de código, alterações, testes executados e verificações pendentes. Ausência de uma skill especializada não será disfarçada com o uso de outra sem pertinência.
+
+O coordenador revisa resultados e conflitos antes de integrar. Um agente informar que concluiu uma tarefa não substitui a conferência do critério de aceite. Nesta rodada, os agentes fizeram análise estática; as verificações anteriores do catálogo, compilação e integridade foram feitas pelo coordenador e não foram repetidas por eles.
+
+### Skills instaladas para as próximas tarefas
+
+Seleção instalada em 04/12/2026 na pasta pessoal de skills do Codex deste computador, fora do repositório. Elas ficam disponíveis a partir do próximo turno. Em outro computador, a instalação precisa ser repetida; atualizar o projeto pelo Git não instala essas skills.
+
+| Skill | Responsável e momento de uso | Fonte instalada |
+| --- | --- | --- |
+| `vercel-react-best-practices` | Frontend: escrita, revisão e refatoração de React; aplicar as regras pertinentes a React/Vite, sem introduzir Next.js | [Vercel](https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/react-best-practices) |
+| `web-design-guidelines` | Frontend: revisão de interface, acessibilidade, formulários e interação | [Vercel](https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/web-design-guidelines) |
+| `ui-ux-pro-max` | Frontend: decisões de layout, tipografia, cores e experiência; preservar o produto e a identidade existentes durante ajustes pontuais | [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/tree/6bebbb93e759b849b259e86804f1b281aacd3ddc/.claude/skills/ui-ux-pro-max) |
+| `systematic-debugging` | Qualquer agente: investigar causa de bugs, falhas de testes e integrações antes de corrigir | [Superpowers](https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills/systematic-debugging) |
+| `verification-before-completion` | Todos os agentes e coordenador: exigir evidência antes de declarar uma entrega concluída | [Superpowers](https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills/verification-before-completion) |
+
+A instalação não altera a aplicação, não aplica migrações nem substitui os testes. Os arquivos auxiliares foram conferidos, incluindo a referência de interface da Vercel e uma consulta local à base de UX do UI UX Pro Max. O registro da revisão inicial acima descreve as skills disponíveis naquela análise; a tabela desta seção vale para as próximas execuções. Nenhuma skill especializada de MySQL ou FastAPI foi acrescentada nesta seleção.
+
+## Fundação e primeiro fluxo integrado
+
+### Contrato de contas e acesso — CO-01
+
+A conta pode ser criada antes da contratação. Cadastro não cria assinatura automática e não dá acesso à reprodução. Novas contas recebem somente perfil `cliente`; a promoção administrativa não é exposta no cadastro.
+
+As sessões usam token bearer opaco, mantido em `sessionStorage` pela interface e armazenado apenas como hash no banco. A validade é de oito horas. Recuperação expira em 30 minutos, tem uso único e, ao redefinir a senha, revoga todas as sessões anteriores. O backend determina a identidade a partir do token, sem aceitar um ID de cliente enviado como autorização.
+
+| Operação | Entrada e resposta | Falhas esperadas |
+| --- | --- | --- |
+| `POST /api/cadastro` | Nome, email, data de nascimento, senha de 10 a 128 caracteres e `id_pais`; `201` com mensagem | `422` para dados/país inválidos; `409` para conflito de email |
+| `POST /api/login` | Email e senha; `200` com `token`, `tipo: bearer` e `expira_em_segundos: 28800` | `422` para formato inválido; `401` genérico para credenciais incorretas |
+| `GET /api/conta` | Token; `200` com id, nome, email, país e perfil | `401` para sessão inválida/expirada; `503` para indisponibilidade do serviço |
+| `POST /api/logout` | Token; `204` após revogação | `401` permite limpar sessão local já inválida; falhas transitórias não devem ser confundidas com expiração |
+| `POST /api/recuperacao` | Email; `200` com a mesma mensagem para conta existente ou inexistente | `422` para email inválido; `503` para serviço SMTP indisponível, sem revelar existência da conta |
+| `POST /api/redefinir-senha` | Token e nova senha; `200` com mensagem | `400` para token inválido, expirado ou reutilizado; `422` para senha inválida |
+
+Operações protegidas por perfil retornam `403` quando a identidade não tem permissão. Login, recuperação e redefinição terão limitação básica configurável de tentativas, com `429` ao exceder o limite. O endereço de origem não será obtido de um cabeçalho arbitrário enviado pelo cliente. A estratégia inicial por processo não equivale a uma proteção distribuída para produção.
+
+A interface mantém autenticação compartilhada. Apenas `401` invalida a sessão automaticamente; erro de rede ou `503` preserva o token e permite tentar de novo. Testes de recuperação usam transporte controlado, sem envio de emails externos. CORS permite os métodos/cabeçalhos necessários nas origens locais aprovadas, com configuração explícita para outras origens.
+
+### Etapa 1 Definição do produto e preparação
+
+Fechar os fluxos da primeira versão e preparar uma estrutura que permita desenvolver e executar a aplicação de forma repetível.
+
+Definir perfis de cliente e administrador, telas, navegação e respostas da API.
+
+Organizar backend, frontend, configuração por ambiente e testes no repositório.
+
+Introduzir migrações e planejar os dados de acesso, mídia, progresso e sessões. Preservar dados existentes e distinguir dados de demonstração dos dados de uso.
+
+**Critério de conclusão:** Um ambiente novo consegue iniciar a estrutura da aplicação e preparar o banco por um procedimento documentado.
+
+### Etapa 2 Catálogo conectado ao banco
+
+Entregar a primeira funcionalidade completa usando os filmes e relacionamentos já existentes.
+
+Backend com listagem paginada, busca por título, filtros por gênero e país e detalhes do filme.
+
+A página inicial terá um carrossel horizontal por gênero com títulos disponíveis no país selecionado. Cada faixa traz o nome do gênero, uma seleção limitada de filmes e a ação “Ver todos” para abrir a listagem paginada daquele gênero. A busca por título continua disponível em todo o catálogo do país. Abrir um cartão leva aos detalhes do filme.
+
+Omitir gêneros vazios. Um filme associado a dois gêneros pode aparecer nas duas faixas e deve aparecer uma única vez em cada uma. Carregar apenas os títulos necessários à página inicial. Permitir percorrer cada faixa por toque e teclado.
+
+Tratar carregamento, ausência de resultados, parâmetros inválidos e falhas da API. Verificar navegação no celular e no computador.
+
+**Critério de conclusão.** Com dados do MySQL, trocar o país atualiza todas as faixas. “Ver todos” preserva o país e abre o gênero correto. A busca combina os filtros com a paginação e os carrosséis funcionam também para visitantes.
+
+### Etapa 3 Contas e controle de acesso
+
+Implementar identificação dos usuários e proteção das operações antes de introduzir informações pessoais e alterações de conta.
+
+Construir cadastro, login, logout e recuperação de acesso, com senha armazenada como hash.
+
+Definir a estratégia de sessão, expiração e revogação, além das permissões por perfil.
+
+Integrar telas de acesso e área da conta. Verificar que um cliente não acessa nem altera dados privados de outro.
+
+**Critério de conclusão:** Os fluxos de acesso funcionam e as permissões são conferidas no backend, inclusive quando uma requisição é feita fora da interface.
+
+## Preferências assinaturas e reprodução
+
+### Etapa 4 Favoritos e avaliações
+
+Transformar as associações já previstas no banco em operações disponíveis nas telas de filmes e na área pessoal.
+
+Permitir favoritar, remover favorito e listar a coleção por data.
+
+Permitir avaliar e alterar a nota, mantendo uma avaliação atual por cliente e filme.
+
+Exibir média e quantidade de avaliações e validar notas de 1 a 5, duplicidade e autorização.
+
+**Critério de conclusão:** As alterações persistem após recarregar a página e cada usuário modifica apenas suas próprias preferências.
+
+### Etapa 5 Planos e histórico de assinaturas
+
+Implementar contratação demonstrativa, mudança e cancelamento de plano, com regras garantidas pela aplicação.
+
+Definir quando uma troca ou cancelamento entra em vigor e adequar a precisão das datas.
+
+Encerrar o período anterior e criar uma nova assinatura em transação, preservando o histórico.
+
+Impedir sobreposição e inconsistências em solicitações concorrentes. Apresentar plano atual, situação e histórico na interface.
+
+**Critério de conclusão:** Trocas e cancelamentos respeitam a vigência e preservam registros anteriores, inclusive diante de solicitações simultâneas.
+
+### Etapa 6 Reprodução e progresso
+
+Adicionar reprodução de vídeos autorizados e registrar o consumo a partir de eventos da aplicação.
+
+Definir armazenamento e entrega de mídia; manter no MySQL os metadados e as referências aos arquivos.
+
+Autorizar acesso conforme assinatura, disponibilidade por país e qualidade permitida.
+
+Integrar player, início e encerramento de sessão, atualização de progresso e retomada. Tratar interrupções, eventos repetidos e o limite de dispositivos.
+
+**Critério de conclusão:** Um usuário autorizado consegue assistir, sair e continuar de onde parou, com progresso e histórico coerentes.
+
+## Administração verificação e publicação
+
+### Etapa 7 Administração e indicadores
+
+Disponibilizar manutenção do catálogo e acompanhamento do consumo com acesso restrito.
+
+Criar telas e operações para filmes, gêneros, capas, vídeos e disponibilidade por país.
+
+Adaptar as consultas SQL validadas para rankings, horas assistidas e distribuição de qualidade.
+
+Validar uploads e permissões; registrar alterações administrativas relevantes.
+
+**Critério de conclusão:** A administração mantém o catálogo pela interface e os indicadores correspondem aos dados conferidos.
+
+### Etapa 8 Verificação integrada
+
+Os testes acompanham todas as etapas. Antes de publicar, executar uma revisão conjunta dos fluxos e de suas falhas.
+
+Testar cadastro, acesso, preferências, assinaturas e reprodução, incluindo acesso indevido e concorrência.
+
+Conferir acessibilidade, navegação por teclado, estados de erro e uso em diferentes telas.
+
+Medir consultas com dados representativos, justificar índices e revisar credenciais, limitação de requisições e exposição de dados.
+
+**Critério de conclusão:** Os fluxos centrais possuem testes reproduzíveis e os problemas identificados na revisão foram corrigidos.
+
+### Etapa 9 Publicação da primeira versão
+
+Preparar o ambiente público e a documentação para executar, demonstrar e manter o produto.
+
+Configurar hospedagem, HTTPS, segredos por ambiente, migrações e testes automáticos.
+
+Disponibilizar logs, acompanhamento de falhas e backup com restauração verificada.
+
+Publicar a aplicação, preparar conta demonstrativa limitada e atualizar README, arquitetura, imagens e vídeo de apresentação.
+
+**Critério de conclusão:** A aplicação está acessível, os principais fluxos foram verificados no ambiente publicado e existe um procedimento de manutenção e recuperação.
+
+## Evolução futura dos carrosséis
+
+Após as etapas de preferências e reprodução, acrescentar carrosséis personalizados para contas com histórico. A ordenação deve considerar o tempo assistido por gênero, os gêneros dos filmes que a pessoa favoritou e as notas atribuídas. Uma nota baixa deve reduzir a afinidade com títulos semelhantes. Os pesos serão definidos e validados com exemplos de históricos conhecidos.
+
+Aplicar a disponibilidade por país também às recomendações. Visitantes e contas com histórico insuficiente continuam vendo os carrosséis por gênero. Validar com duas contas do mesmo país e de gostos diferentes para conferir se a seleção responde ao histórico de cada uma.
+
+## Fluxo de commits
+
+O coordenador publica no GitHub cada mudança coerente após revisar o diff e executar as verificações pertinentes. Uma correção acompanha seu teste de regressão no mesmo commit. Decisões de produto podem ser publicadas no roteiro antes da implementação. Ao alternar de computador, atualizar a branch com `git pull --ff-only` antes de começar a editar.
+
+## Próxima ação
+
+Executar CO-01, DA-01, BE-01 e FE-01 conforme a divisão acima, concluindo contas/acesso e conferindo a regressão do catálogo em IN-01. As tecnologias e a primeira implementação do catálogo já existem; não reiniciar essas etapas do zero. Estabelecer prazos após definir disponibilidade semanal e escopo detalhado de cada entrega.

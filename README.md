@@ -27,6 +27,7 @@ O projeto reúne o banco de dados e suas ferramentas de carga e consulta; não i
 | [docs/modelo-relacional.md](docs/modelo-relacional.md) | Esquema relacional e normalização |
 | [docs/manual-gerador.md](docs/manual-gerador.md) | Instruções detalhadas de instalação, carga e consultas |
 | [docs/arquitetura-paises.md](docs/arquitetura-paises.md) | País da conta, disponibilidade, histórico e evolução da aplicação |
+| [docs/roteiro-aplicacao.md](docs/roteiro-aplicacao.md) | Etapas da aplicação, carrosséis por gênero e recomendações futuras |
 | [sql/criacao.sql](sql/criacao.sql) | Criação do banco e das 11 tabelas |
 | [sql/consultas.sql](sql/consultas.sql) | Consultas com filtros ajustáveis |
 | [sql/verificacao_carga.sql](sql/verificacao_carga.sql) | Verificações de integridade da carga |
