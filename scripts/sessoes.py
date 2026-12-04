@@ -1,11 +1,11 @@
-"""Sessões com assinatura vigente e disponibilidade regional."""
+"""Sessões com assinatura vigente e disponibilidade por país."""
 from datetime import timedelta, time
 from configuracao import QUALIDADES
 
 
 def gerar_sessoes(dados, rng, quantidade_sessoes, referencia):
     # Uma sessão por cliente por dia evita sobreposição e respeita o limite de dispositivos.
-    disponiveis = {(r["id_regiao"], r["id_filme"]) for r in dados["filme_regiao"]}
+    disponiveis = {(r["id_pais"], r["id_filme"]) for r in dados["filme_pais"]}
     planos = {p["id"]: p for p in dados["plano"]}
     assinaturas = {c["id"]: [] for c in dados["cliente"]}
     for assinatura in dados["assinatura"]:
@@ -22,7 +22,7 @@ def gerar_sessoes(dados, rng, quantidade_sessoes, referencia):
         raise ValueError(f"Há apenas {len(candidatos)} dias disponíveis para sessões.")
     for cliente, dia, assinatura in rng.sample(candidatos, quantidade_sessoes):
         plano = planos[assinatura["id_plano"]]
-        filmes = [f for f in dados["filme"] if (cliente["id_regiao"], f["id"]) in disponiveis
+        filmes = [f for f in dados["filme"] if (cliente["id_pais"], f["id"]) in disponiveis
                   and f["ano_lancamento"] <= dia.year]
         filme = rng.choice(filmes)
         dados["sessao"].append({"id": len(dados["sessao"]) + 1, "id_cliente": cliente["id"],

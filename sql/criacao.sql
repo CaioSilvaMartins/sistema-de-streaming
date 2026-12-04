@@ -1,16 +1,16 @@
 CREATE DATABASE sistema_streaming;
 USE sistema_streaming;
 
-CREATE TABLE regiao (
+CREATE TABLE pais (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    pais VARCHAR(100) NOT NULL,
+    codigo CHAR(2) NOT NULL UNIQUE,
     nome VARCHAR(100) NOT NULL
 );
 
 CREATE TABLE cliente (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    id_regiao INT NOT NULL,
-    FOREIGN KEY (id_regiao) REFERENCES regiao (id),
+    id_pais INT NOT NULL,
+    FOREIGN KEY (id_pais) REFERENCES pais (id),
     nome_completo VARCHAR(150) NOT NULL,
     data_nascimento DATE NOT NULL,
     data_cadastro DATE NOT NULL,
@@ -75,12 +75,12 @@ CREATE TABLE filme_genero (
     FOREIGN KEY (id_genero) REFERENCES genero (id)
 );
 
-CREATE TABLE filme_regiao (
+CREATE TABLE filme_pais (
     id_filme INT NOT NULL,
-    id_regiao INT NOT NULL,
-    PRIMARY KEY (id_filme, id_regiao),
+    id_pais INT NOT NULL,
+    PRIMARY KEY (id_filme, id_pais),
     FOREIGN KEY (id_filme) REFERENCES filme (id),
-    FOREIGN KEY (id_regiao) REFERENCES regiao (id)
+    FOREIGN KEY (id_pais) REFERENCES pais (id)
 );
 
 CREATE TABLE avalia (

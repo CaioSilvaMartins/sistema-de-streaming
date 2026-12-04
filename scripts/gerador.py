@@ -15,8 +15,8 @@ def gerar_dados(semente=SEMENTE, quantidade_clientes=QUANTIDADE_CLIENTES,
     rng = random.Random(semente)
     faker = Faker("pt_BR")
     faker.seed_instance(semente)
-    dados = {nome: [] for nome in ("regiao", "plano", "genero", "filme", "cliente",
-             "filme_genero", "filme_regiao", "assinatura", "sessao", "avalia", "favorita")}
+    dados = {nome: [] for nome in ("pais", "plano", "genero", "filme", "cliente",
+             "filme_genero", "filme_pais", "assinatura", "sessao", "avalia", "favorita")}
     gerar_catalogo(rng, dados)
     gerar_clientes(dados, rng, faker, quantidade_clientes, referencia)
     gerar_sessoes(dados, rng, quantidade_sessoes, referencia)

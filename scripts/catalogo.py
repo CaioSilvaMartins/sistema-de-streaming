@@ -1,10 +1,10 @@
-"""Regiões, planos, gêneros, filmes e relações do catálogo."""
+"""Países, planos, gêneros, filmes e relações do catálogo."""
 from decimal import Decimal
 from sementes import ler_csv
 
 
 def gerar_catalogo(rng, dados):
-    for tabela, arquivo in (("regiao", "regioes.csv"), ("plano", "planos.csv"),
+    for tabela, arquivo in (("pais", "paises.csv"), ("plano", "planos.csv"),
                             ("genero", "generos.csv")):
         dados[tabela] = [{"id": i, **linha} for i, linha in enumerate(ler_csv(arquivo), 1)]
         if not dados[tabela]:
@@ -21,10 +21,10 @@ def gerar_catalogo(rng, dados):
         dados["filme"].append({"id": indice, **linha})
         for nome in nomes_generos:
             dados["filme_genero"].append({"id_filme": indice, "id_genero": generos[nome]})
-        # O primeiro filme está disponível em todas as regiões, garantindo catálogo para todos.
-        regioes = dados["regiao"] if indice == 1 else rng.sample(
-            dados["regiao"], rng.randint(1, len(dados["regiao"])))
-        for regiao in regioes:
-            dados["filme_regiao"].append({"id_filme": indice, "id_regiao": regiao["id"]})
+        # O primeiro filme está disponível em todos os países, garantindo catálogo para todos.
+        paises = dados["pais"] if indice == 1 else rng.sample(
+            dados["pais"], rng.randint(1, len(dados["pais"])))
+        for pais in paises:
+            dados["filme_pais"].append({"id_filme": indice, "id_pais": pais["id"]})
     if not dados["filme"]:
         raise ValueError("Arquivo filmes.csv está vazio.")

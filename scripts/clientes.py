@@ -9,7 +9,7 @@ def data_aleatoria(rng, inicio, fim):
 def gerar_clientes(dados, rng, faker, quantidade_clientes, referencia):
     for i in range(1, quantidade_clientes + 1):
         cadastro = data_aleatoria(rng, date(2021, 1, 1), date(2024, 1, 1))
-        cliente = {"id": i, "id_regiao": rng.choice(dados["regiao"])["id"],
+        cliente = {"id": i, "id_pais": rng.choice(dados["pais"])["id"],
                    "nome_completo": faker.name(), "email": f"cliente{i}@exemplo.com",
                    "data_nascimento": data_aleatoria(rng, date(1946, 1, 1), date(2002, 12, 31)),
                    "data_cadastro": cadastro}

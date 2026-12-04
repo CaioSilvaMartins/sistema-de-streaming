@@ -1,16 +1,16 @@
 USE sistema_streaming;
 
--- 1. Filmes disponíveis na região escolhida.
+-- 1. Filmes disponíveis no país escolhido.
 SELECT
 	fi.id,
     fi.titulo
 FROM filme fi
-JOIN filme_regiao fr
+JOIN filme_pais fr
 	ON fr.id_filme = fi.id
-JOIN regiao r
-	ON r.id = fr.id_regiao
+JOIN pais r
+	ON r.id = fr.id_pais
 WHERE r.id = 1
--- Troque 1 pelo ID da região desejada. Consulte: SELECT * FROM regiao;
+-- Troque 1 pelo ID do país desejado. Consulte: SELECT * FROM pais;
 ORDER BY fi.titulo, fi.id;
 
 -- 2. Favoritos do cliente, do mais recente para o mais antigo.
@@ -57,23 +57,23 @@ WHERE NOT EXISTS (
 )
 ORDER BY fi.titulo, fi.id;
 
--- 5. Sessões globais dos filmes disponíveis na região, inclusive filmes sem sessões.
+-- 5. Sessões globais dos filmes disponíveis no país, inclusive filmes sem sessões.
 SELECT
 	fi.id,
 	fi.titulo,
     COUNT(s.id) AS total_visualizacoes,
 	COALESCE(SUM(s.duracao), 0) AS minutos_assistidos
 FROM filme fi
-JOIN filme_regiao fr
+JOIN filme_pais fr
 	ON fr.id_filme = fi.id
-JOIN regiao r
-	ON r.id = fr.id_regiao
+JOIN pais r
+	ON r.id = fr.id_pais
 LEFT JOIN sessao s
 	ON s.id_filme = fi.id
     AND s.data >= '2026-10-01' AND s.data < '2026-11-01'
     -- Troque pelas datas de início do mês e início do mês seguinte.
 WHERE r.id = 1
--- Troque 1 pelo ID da região desejada.
+-- Troque 1 pelo ID do país desejado.
 GROUP BY fi.id, fi.titulo
 ORDER BY fi.titulo, fi.id;
 
@@ -111,7 +111,7 @@ LEFT JOIN assinatura a
 GROUP BY p.id, p.nome
 ORDER BY p.id;
 
--- 8. Cinco filmes com mais minutos assistidos por residentes da região.
+-- 8. Cinco filmes com mais minutos assistidos por residentes do país.
 -- Último mês = mês civil anterior completo à data de referência.
 SELECT
 	fi.id,
@@ -123,10 +123,10 @@ JOIN cliente c
 	ON c.id = s.id_cliente
 JOIN filme fi
 	ON fi.id = s.id_filme
-WHERE c.id_regiao = 1
+WHERE c.id_pais = 1
   AND s.data >= DATE_FORMAT(DATE_SUB('2026-11-19', INTERVAL 1 MONTH), '%Y-%m-01')
   AND s.data < DATE_FORMAT('2026-11-19', '%Y-%m-01')
--- Troque 1 pelo ID da região e as duas datas pela mesma referência desejada.
+-- Troque 1 pelo ID do país e as duas datas pela mesma referência desejada.
 GROUP BY fi.id, fi.titulo
 ORDER BY minutos_assistidos DESC, total_sessoes DESC, fi.id
 LIMIT 5;

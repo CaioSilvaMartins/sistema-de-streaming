@@ -28,11 +28,11 @@ WHERE NOT EXISTS (
 )
 
 UNION ALL
-SELECT 'filme indisponivel na regiao', COUNT(*)
+SELECT 'filme indisponivel no pais', COUNT(*)
 FROM sessao s JOIN cliente c ON c.id = s.id_cliente
 WHERE NOT EXISTS (
-    SELECT 1 FROM filme_regiao fr
-    WHERE fr.id_filme = s.id_filme AND fr.id_regiao = c.id_regiao
+    SELECT 1 FROM filme_pais fr
+    WHERE fr.id_filme = s.id_filme AND fr.id_pais = c.id_pais
 )
 
 UNION ALL
@@ -58,8 +58,8 @@ SELECT 'filme sem genero', COUNT(*) FROM filme f
 WHERE NOT EXISTS (SELECT 1 FROM filme_genero fg WHERE fg.id_filme = f.id)
 
 UNION ALL
-SELECT 'filme sem regiao', COUNT(*) FROM filme f
-WHERE NOT EXISTS (SELECT 1 FROM filme_regiao fr WHERE fr.id_filme = f.id)
+SELECT 'filme sem pais', COUNT(*) FROM filme f
+WHERE NOT EXISTS (SELECT 1 FROM filme_pais fr WHERE fr.id_filme = f.id)
 
 UNION ALL
 SELECT 'avaliacao anterior ao cadastro', COUNT(*)

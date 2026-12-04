@@ -1,5 +1,7 @@
 # Manual de execução do gerador e das consultas
 
+O gerador usa `pais`, `cliente.id_pais` e `filme_pais`, com Brasil e Portugal em `seeds/paises.csv`. Opera sobre as onze tabelas do esquema atual e exige que elas estejam vazias.
+
 O programa lê os CSV de `seeds/`, gera dados fictícios e os insere no MySQL. O catálogo contém 500 filmes sintéticos. A referência da carga é 19/11/2026 e a semente numérica é 10, definidas em `scripts/configuracao.py`. Para reproduzir a carga, mantenha os mesmos arquivos, versões, parâmetros e ambiente Python.
 
 ## 1. Requisitos no Linux
@@ -75,18 +77,14 @@ Cada contagem de problemas deve ser zero. A referência do SQL deve corresponder
 
 ## 5. Executar as consultas
 
-Abra `sql/consultas.sql` em um editor ou no Workbench. Ajuste os filtros indicados nos comentários: IDs de região, gênero, e-mail e datas. Para encontrar valores existentes, conecte ao banco e execute, por exemplo:
+Abra `sql/consultas.sql` em um editor ou no Workbench. Ajuste os filtros indicados nos comentários: IDs de país, gênero, e-mail e datas. Para encontrar valores existentes, conecte ao banco e execute, por exemplo:
 
 ```sql
-SELECT * FROM regiao;
+SELECT * FROM pais;
 SELECT * FROM genero;
 SELECT nome_completo, email FROM cliente LIMIT 10;
 ```
 
 No Workbench, selecione `sistema_streaming` e execute cada consulta separadamente. No terminal, abra uma sessão com `mysql -h 127.0.0.1 -P 3306 -u USUARIO -p sistema_streaming` e cole a consulta desejada. O e-mail de exemplo não corresponde necessariamente a um cliente cadastrado.
 
-As consultas 7, 8 e 10 usam a referência demonstrativa de 19/11/2026. Último mês significa o mês civil anterior completo; último trimestre, os três meses civis anteriores completos. Ajuste todas as ocorrências da referência na consulta quando necessário. A consulta 5 conta sessões globais dos filmes disponíveis na região; a 8 conta sessões de clientes residentes na região.
-
-## Situação da verificação
-
-Este procedimento está documentado, mas ainda precisa ser reproduzido integralmente em Linux. As dez consultas também precisam ser executadas e conferidas com resultados conhecidos e na carga ampliada.
+As consultas 7, 8 e 10 usam a referência demonstrativa de 19/11/2026. Último mês significa o mês civil anterior completo; último trimestre, os três meses civis anteriores completos. Ajuste todas as ocorrências da referência na consulta quando necessário. A consulta 5 conta sessões globais dos filmes disponíveis no país; a 8 conta sessões de clientes residentes no país.

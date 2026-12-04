@@ -8,23 +8,23 @@ import mysql.connector
 from gerador import gerar_dados
 
 
-# A ordem respeita as chaves estrangeiras: pais antes de dependentes.
+# A ordem respeita as chaves estrangeiras: entidades referenciadas antes de seus dependentes.
 TABELAS = {
-    "regiao": ("pais", "nome"),
+    "pais": ("codigo", "nome"),
     "plano": ("nome", "valor_mensal", "quantidade_dispositivos", "qualidade_maxima"),
     "genero": ("tipo",),
     "filme": ("titulo", "classificacao_indicativa", "idioma_original", "produtora", "duracao", "sinopse", "ano_lancamento"),
-    "cliente": ("id_regiao", "nome_completo", "data_nascimento", "data_cadastro", "email"),
+    "cliente": ("id_pais", "nome_completo", "data_nascimento", "data_cadastro", "email"),
     "filme_genero": ("id_filme", "id_genero"),
-    "filme_regiao": ("id_filme", "id_regiao"),
+    "filme_pais": ("id_filme", "id_pais"),
     "assinatura": ("id_plano", "id_cliente", "data_inicio", "data_termino"),
     "sessao": ("id_cliente", "id_filme", "data", "hora_inicio", "duracao", "dispositivo", "qualidade_usada"),
     "avalia": ("id_cliente", "id_filme", "data", "nota"),
     "favorita": ("id_cliente", "id_filme", "data"),
 }
-REFERENCIAS = {"id_regiao": "regiao", "id_plano": "plano", "id_genero": "genero",
+REFERENCIAS = {"id_pais": "pais", "id_plano": "plano", "id_genero": "genero",
                "id_filme": "filme", "id_cliente": "cliente"}
-COM_ID = {"regiao", "plano", "genero", "filme", "cliente", "assinatura", "sessao"}
+COM_ID = {"pais", "plano", "genero", "filme", "cliente", "assinatura", "sessao"}
 
 
 def carregar(conexao, dados):
