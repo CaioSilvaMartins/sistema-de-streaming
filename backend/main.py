@@ -19,6 +19,11 @@ app.add_middleware(
 )
 app.include_router(accounts_router)
 
+DISPONIVEL_NO_PAIS = """EXISTS (
+    SELECT 1 FROM filme_pais fp WHERE fp.id_filme = f.id AND fp.id_pais = %s
+)"""
+FILMES_POR_CARROSSEL = 8
+
 @app.exception_handler(RequestValidationError)
 async def validation_error(request, exc):
     # O valor original pode conter senha ou token.
@@ -44,6 +49,37 @@ def paises():
         cur.execute("SELECT id, codigo, nome FROM pais ORDER BY nome, id")
         return cur.fetchall()
 
+@app.get("/api/carrosseis")
+def carrosseis(pais: int | None = Query(default=None, gt=0)):
+    filtro_pais = f"WHERE {DISPONIVEL_NO_PAIS}" if pais is not None else ""
+    parametros = (pais, FILMES_POR_CARROSSEL) if pais is not None else (FILMES_POR_CARROSSEL,)
+    with cursor() as cur:
+        cur.execute(f"""
+            WITH filmes_por_genero AS (
+                SELECT fg.id_genero, f.id, f.titulo, f.ano_lancamento, f.duracao,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY fg.id_genero ORDER BY f.titulo, f.id
+                       ) AS posicao
+                FROM filme_genero fg
+                JOIN filme f ON f.id = fg.id_filme
+                {filtro_pais}
+            )
+            SELECT g.id AS id_genero, g.tipo, f.id, f.titulo, f.ano_lancamento, f.duracao
+            FROM filmes_por_genero f
+            JOIN genero g ON g.id = f.id_genero
+            WHERE f.posicao <= %s
+            ORDER BY g.tipo, g.id, f.posicao
+        """, parametros)
+        linhas = cur.fetchall()
+
+    faixas = {}
+    for linha in linhas:
+        id_genero = linha.pop("id_genero")
+        tipo = linha.pop("tipo")
+        faixa = faixas.setdefault(id_genero, {"id": id_genero, "tipo": tipo, "itens": []})
+        faixa["itens"].append(linha)
+    return list(faixas.values())
+
 @app.get("/api/filmes")
 def filmes(busca: str = Query(default="", max_length=100), genero: int | None = Query(default=None, gt=0), pais: int | None = Query(default=None, gt=0), pagina: int = Query(default=1, ge=1, le=100000), por_pagina: int = Query(default=12, ge=1, le=50)):
     conditions = []
@@ -56,7 +92,7 @@ def filmes(busca: str = Query(default="", max_length=100), genero: int | None = 
         conditions.append("EXISTS (SELECT 1 FROM filme_genero fg WHERE fg.id_filme=f.id AND fg.id_genero=%s)")
         params.append(genero)
     if pais is not None:
-        conditions.append("EXISTS (SELECT 1 FROM filme_pais fr WHERE fr.id_filme=f.id AND fr.id_pais=%s)")
+        conditions.append(DISPONIVEL_NO_PAIS)
         params.append(pais)
     where = " WHERE " + " AND ".join(conditions) if conditions else ""
     with cursor() as cur:
@@ -72,7 +108,7 @@ def filme(filme_id: int, pais: int | None = Query(default=None, gt=0)):
         sql = "SELECT f.* FROM filme f WHERE f.id=%s"
         params = [filme_id]
         if pais is not None:
-            sql += " AND EXISTS (SELECT 1 FROM filme_pais fr WHERE fr.id_filme=f.id AND fr.id_pais=%s)"
+            sql += f" AND {DISPONIVEL_NO_PAIS}"
             params.append(pais)
         cur.execute(sql, tuple(params))
         item = cur.fetchone()
