@@ -69,6 +69,53 @@ class ContasMySQL(unittest.TestCase):
         self.assertEqual(corpo["expira_em_segundos"], 28800)
         return corpo["token"]
 
+    def test_favoritos_e_avaliacoes_sao_persistentes_e_isolados_por_conta(self):
+        executar(self.conexao, """
+            INSERT INTO filme VALUES
+            (1, 'Filme A', 0, 'Português', 'Estúdio', 100, 'Sinopse', 2025),
+            (2, 'Filme B', 0, 'Português', 'Estúdio', 100, 'Sinopse', 2025)
+        """)
+        with self.test_client(self.app) as http:
+            self.assertEqual(http.get("/api/favoritos").status_code, 401)
+            self.assertEqual(http.put("/api/filmes/1/favorito").status_code, 401)
+            self.assertEqual(http.delete("/api/filmes/1/favorito").status_code, 401)
+            self.assertEqual(http.put("/api/filmes/1/avaliacao", json={"nota": 4}).status_code, 401)
+            for email in (CADASTRO["email"], "outro@exemplo.invalid"):
+                self.assertEqual(http.post("/api/cadastro", json={**CADASTRO, "email": email}).status_code, 201)
+            conta = bearer(self._login(http))
+            outra = bearer(self._login(http, {**CREDENCIAIS, "email": "outro@exemplo.invalid"}))
+            rota = "/api/filmes/1"
+            self.assertEqual(http.get(rota).json()["avaliacoes"], {"media": None, "quantidade": 0})
+
+            for _ in range(2):
+                self.assertEqual(http.put(f"{rota}/favorito", headers=conta).status_code, 204)
+            self.assertEqual(http.put("/api/filmes/2/favorito", headers=conta).status_code, 204)
+            executar(self.conexao, "UPDATE favorita SET data = '2026-01-01' WHERE id_filme = 1")
+            self.assertEqual(http.put(f"{rota}/favorito", headers=conta).status_code, 204)
+            favoritos = http.get("/api/favoritos?por_pagina=1", headers=conta).json()
+            self.assertEqual(favoritos["total"], 2)
+            self.assertEqual(favoritos["itens"][0]["id"], 2)
+            segunda_pagina = http.get("/api/favoritos?por_pagina=1&pagina=2", headers=conta).json()
+            self.assertEqual(segunda_pagina["itens"][0]["favoritado_em"], "2026-01-01")
+            self.assertEqual(http.get("/api/favoritos", headers=outra).json()["total"], 0)
+            self.assertEqual(http.delete(f"{rota}/favorito", headers=outra).status_code, 204)
+            self.assertEqual(http.get(f"{rota}/preferencias", headers=conta).json(), {"favorito": True, "nota": None})
+            for _ in range(2):
+                self.assertEqual(http.delete(f"{rota}/favorito", headers=conta).status_code, 204)
+            self.assertEqual(http.get("/api/favoritos", headers=conta).json()["total"], 1)
+
+            for nota in (0, 6, True, 4.5, "4"):
+                self.assertEqual(http.put(f"{rota}/avaliacao", headers=conta, json={"nota": nota}).status_code, 422)
+            for nota in (2, 5, 5):
+                resposta = http.put(f"{rota}/avaliacao", headers=conta, json={"nota": nota})
+                self.assertEqual(resposta.status_code, 200, resposta.text)
+                self.assertEqual(resposta.json(), {"nota": nota, "avaliacoes": {"media": nota, "quantidade": 1}})
+            self.assertEqual(http.put(f"{rota}/avaliacao", headers=outra, json={"nota": 4}).status_code, 200)
+            self.assertEqual(http.get(rota).json()["avaliacoes"], {"media": 4.5, "quantidade": 2})
+            self.assertEqual(http.get(f"{rota}/preferencias", headers=conta).json()["nota"], 5)
+            self.assertEqual(http.get(f"{rota}/preferencias", headers=outra).json()["nota"], 4)
+            self.assertEqual(http.put("/api/filmes/99/favorito", headers=conta).status_code, 404)
+
     def _post_concorrente(self, rota, *requisicoes):
         inicio = Barrier(len(requisicoes), timeout=10)
 
