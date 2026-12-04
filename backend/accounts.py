@@ -18,7 +18,7 @@ LIMITE_TENTATIVAS = [Depends(limitar_tentativas)]
 
 
 def agora():
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
 
 
 class EmailPedido(BaseModel):
