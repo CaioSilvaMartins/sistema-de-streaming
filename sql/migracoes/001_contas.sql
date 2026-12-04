@@ -1,4 +1,4 @@
--- Aplicar uma única vez ao banco existente, após backup. Não altera clientes existentes.
+-- Execução versionada por python -m scripts.migrar_mysql.
 CREATE TABLE conta_acesso (
   id_cliente INT PRIMARY KEY,
   senha_hash VARCHAR(255) NOT NULL,

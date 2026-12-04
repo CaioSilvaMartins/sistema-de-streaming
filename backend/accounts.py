@@ -1,141 +1,194 @@
-import os
 import re
-import smtplib
 from datetime import date, datetime, timedelta, timezone
-from email.message import EmailMessage
 
 import mysql.connector
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from mysql.connector import errorcode
 from pydantic import BaseModel, Field, field_validator
+
+from .attempts import limitar_tentativas
+from .database import cursor
+from .recovery_mail import RecuperacaoIndisponivel, TransporteRecuperacao, transporte_recuperacao
 from .security import novo_token, senha_confere, senha_hash, token_hash
-from .main import cursor
 
 router = APIRouter(prefix='/api', tags=['contas'])
 bearer = HTTPBearer(auto_error=False)
+LIMITE_TENTATIVAS = [Depends(limitar_tentativas)]
+
 
 def agora():
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
 
-class Credenciais(BaseModel):
+
+class EmailPedido(BaseModel):
     email: str = Field(min_length=3, max_length=254)
-    senha: str = Field(min_length=10, max_length=128)
+
     @field_validator('email')
     @classmethod
-    def email_valido(cls, v):
-        v = v.strip().lower()
-        if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', v):
+    def email_valido(cls, valor):
+        valor = valor.strip().lower()
+        if len(valor) > 254 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', valor):
             raise ValueError('Informe um email válido.')
-        return v
+        return valor
+
+
+class Credenciais(EmailPedido):
+    senha: str = Field(min_length=10, max_length=128)
+
 
 class Cadastro(Credenciais):
     nome_completo: str = Field(min_length=2, max_length=150)
     data_nascimento: date
     id_pais: int = Field(gt=0)
+
     @field_validator('nome_completo')
     @classmethod
-    def nome_valido(cls, v):
-        v = v.strip()
-        if len(v) < 2:
+    def nome_valido(cls, valor):
+        valor = valor.strip()
+        if len(valor) < 2:
             raise ValueError('Informe o nome completo.')
-        return v
+        return valor
+
     @field_validator('data_nascimento')
     @classmethod
-    def data_valida(cls, v):
-        if v >= date.today():
+    def data_valida(cls, valor):
+        if valor >= date.today():
             raise ValueError('Informe uma data de nascimento válida.')
-        return v
+        return valor
 
-class EmailPedido(BaseModel):
-    email: str = Field(min_length=3, max_length=254)
 
 class NovaSenha(BaseModel):
-    token: str = Field(min_length=20, max_length=128)
+    token: str = Field(max_length=128)
     senha: str = Field(min_length=10, max_length=128)
 
 
 def usuario_atual(auth: HTTPAuthorizationCredentials | None = Depends(bearer)):
-    if not auth or auth.scheme.lower() != 'bearer' or len(auth.credentials) > 128:
-        raise HTTPException(401, 'Acesso necessário.')
+    if not auth or len(auth.credentials) > 128:
+        raise HTTPException(401, 'Acesso necessário.', headers={'WWW-Authenticate': 'Bearer'})
     with cursor() as cur:
-        cur.execute('SELECT c.id, c.nome_completo, c.email, c.id_pais, a.perfil FROM sessao_acesso s JOIN conta_acesso a ON a.id_cliente=s.id_cliente JOIN cliente c ON c.id=a.id_cliente WHERE s.token_hash=%s AND s.expira_em>%s', (token_hash(auth.credentials), agora()))
-        user = cur.fetchone()
-    if not user:
-        raise HTTPException(401, 'Sessão inválida ou expirada.')
-    return user
+        cur.execute('''
+            SELECT c.id, c.nome_completo, c.email, c.id_pais, a.perfil
+            FROM sessao_acesso s
+            JOIN conta_acesso a ON a.id_cliente = s.id_cliente
+            JOIN cliente c ON c.id = a.id_cliente
+            WHERE s.token_hash = %s AND s.expira_em > %s
+        ''', (token_hash(auth.credentials), agora()))
+        usuario = cur.fetchone()
+    if not usuario:
+        raise HTTPException(401, 'Sessão inválida ou expirada.', headers={'WWW-Authenticate': 'Bearer'})
+    return usuario
+
+
+def administrador_atual(usuario=Depends(usuario_atual)):
+    if usuario['perfil'] != 'administrador':
+        raise HTTPException(403, 'Acesso restrito à administração.')
+    return usuario
+
 
 @router.post('/cadastro', status_code=201)
 def cadastro(data: Cadastro):
+    hash_senha = senha_hash(data.senha)
     with cursor() as cur:
+        cur.execute('SELECT id FROM pais WHERE id = %s FOR SHARE', (data.id_pais,))
+        if not cur.fetchone():
+            raise HTTPException(422, 'País inválido.')
         try:
-            cur.execute('SELECT id FROM pais WHERE id=%s', (data.id_pais,))
-            if not cur.fetchone():
-                raise HTTPException(422, 'País inválido.')
-            cur.execute('INSERT INTO cliente (id_pais,nome_completo,data_nascimento,data_cadastro,email) VALUES (%s,%s,%s,%s,%s)', (data.id_pais,data.nome_completo,data.data_nascimento,date.today(),data.email))
-            client_id=cur.lastrowid
-            cur.execute('INSERT INTO conta_acesso (id_cliente,senha_hash) VALUES (%s,%s)', (client_id,senha_hash(data.senha)))
-        except mysql.connector.IntegrityError:
-            raise HTTPException(409, 'Não foi possível criar a conta com este email.')
-    return {'mensagem':'Conta criada. Entre com seu email e senha.'}
+            cur.execute('''
+                INSERT INTO cliente (id_pais, nome_completo, data_nascimento, data_cadastro, email)
+                VALUES (%s, %s, %s, %s, %s)
+            ''', (data.id_pais, data.nome_completo, data.data_nascimento, date.today(), data.email))
+        except mysql.connector.IntegrityError as exc:
+            if exc.errno != errorcode.ER_DUP_ENTRY:
+                raise
+            raise HTTPException(409, 'Não foi possível criar a conta com este email.') from None
+        cur.execute('INSERT INTO conta_acesso (id_cliente, senha_hash) VALUES (%s, %s)',
+                    (cur.lastrowid, hash_senha))
+    return {'mensagem': 'Conta criada. Entre com seu email e senha.'}
 
-@router.post('/login')
+
+@router.post('/login', dependencies=LIMITE_TENTATIVAS)
 def login(data: Credenciais):
     with cursor() as cur:
-        cur.execute('SELECT c.id, a.senha_hash FROM cliente c JOIN conta_acesso a ON a.id_cliente=c.id WHERE c.email=%s', (data.email,))
-        row=cur.fetchone()
-        if not row or not senha_confere(data.senha,row['senha_hash']):
+        cur.execute('''
+            SELECT c.id, a.senha_hash FROM cliente c
+            JOIN conta_acesso a ON a.id_cliente = c.id WHERE c.email = %s
+        ''', (data.email,))
+        conta = cur.fetchone()
+        if not conta or not senha_confere(data.senha, conta['senha_hash']):
             raise HTTPException(401, 'Email ou senha inválidos.')
-        token=novo_token()
-        cur.execute('INSERT INTO sessao_acesso (token_hash,id_cliente,expira_em) VALUES (%s,%s,%s)', (token_hash(token),row['id'],agora()+timedelta(hours=8)))
-    return {'token':token, 'tipo':'bearer', 'expira_em_segundos':28800}
+        cur.execute('SELECT senha_hash FROM conta_acesso WHERE id_cliente = %s FOR UPDATE',
+                    (conta['id'],))
+        atual = cur.fetchone()
+        if not atual or atual['senha_hash'] != conta['senha_hash']:
+            raise HTTPException(401, 'Email ou senha inválidos.')
+        token = novo_token()
+        cur.execute('''
+            INSERT INTO sessao_acesso (token_hash, id_cliente, expira_em) VALUES (%s, %s, %s)
+        ''', (token_hash(token), conta['id'], agora() + timedelta(hours=8)))
+    return {'token': token, 'tipo': 'bearer', 'expira_em_segundos': 28800}
+
 
 @router.get('/conta')
-def conta(user=Depends(usuario_atual)):
-    return user
+def conta(usuario=Depends(usuario_atual)):
+    return usuario
+
 
 @router.post('/logout', status_code=204)
-def logout(user=Depends(usuario_atual), auth: HTTPAuthorizationCredentials = Depends(bearer)):
+def logout(usuario=Depends(usuario_atual), auth: HTTPAuthorizationCredentials = Depends(bearer)):
     with cursor() as cur:
-        cur.execute('DELETE FROM sessao_acesso WHERE token_hash=%s AND id_cliente=%s', (token_hash(auth.credentials),user['id']))
+        cur.execute('DELETE FROM sessao_acesso WHERE token_hash = %s AND id_cliente = %s',
+                    (token_hash(auth.credentials), usuario['id']))
 
-@router.post('/recuperacao')
-def recuperacao(data: EmailPedido):
-    host=os.getenv('SMTP_HOST')
-    origin=os.getenv('PUBLIC_FRONTEND_URL')
-    sender=os.getenv('SMTP_FROM')
-    if not (host and origin and sender):
-        raise HTTPException(503, 'Recuperação de acesso não configurada.')
+
+@router.post('/recuperacao', dependencies=LIMITE_TENTATIVAS)
+def recuperacao(
+    data: EmailPedido,
+    tarefas: BackgroundTasks,
+    transporte: TransporteRecuperacao = Depends(transporte_recuperacao),
+):
+    try:
+        transporte.verificar_disponibilidade()
+    except RecuperacaoIndisponivel:
+        raise HTTPException(503, 'Recuperação de acesso temporariamente indisponível.') from None
     with cursor() as cur:
-        cur.execute('SELECT c.id FROM cliente c JOIN conta_acesso a ON a.id_cliente=c.id WHERE c.email=%s', (data.email.strip().lower(),))
-        row=cur.fetchone()
-        if row:
-            token=novo_token()
-            cur.execute('DELETE FROM recuperacao_acesso WHERE id_cliente=%s', (row['id'],))
-            cur.execute('INSERT INTO recuperacao_acesso (token_hash,id_cliente,expira_em) VALUES (%s,%s,%s)', (token_hash(token),row['id'],agora()+timedelta(minutes=30)))
-            message=EmailMessage()
-            message['Subject']='Recuperação de acesso'
-            message['From']=sender
-            message['To']=data.email.strip().lower()
-            message.set_content('Use este link em até 30 minutos para definir uma nova senha: ' + origin.rstrip('/') + '/?recuperacao=' + token)
-            try:
-                with smtplib.SMTP(host, int(os.getenv('SMTP_PORT','587')), timeout=10) as smtp:
-                    smtp.starttls()
-                    if os.getenv('SMTP_USER'):
-                        smtp.login(os.environ['SMTP_USER'], os.getenv('SMTP_PASSWORD',''))
-                    smtp.send_message(message)
-            except (OSError, smtplib.SMTPException):
-                # Resposta genérica também quando o serviço não consegue entregar.
-                pass
-    return {'mensagem':'Se a conta existir, as instruções serão enviadas.'}
+        cur.execute('''
+            SELECT a.id_cliente FROM cliente c
+            JOIN conta_acesso a ON a.id_cliente = c.id WHERE c.email = %s
+            FOR UPDATE OF a
+        ''', (data.email,))
+        conta = cur.fetchone()
+        if conta:
+            token = novo_token()
+            cur.execute('DELETE FROM recuperacao_acesso WHERE id_cliente = %s', (conta['id_cliente'],))
+            cur.execute('''
+                INSERT INTO recuperacao_acesso (token_hash, id_cliente, expira_em) VALUES (%s, %s, %s)
+            ''', (token_hash(token), conta['id_cliente'], agora() + timedelta(minutes=30)))
+    if conta:
+        tarefas.add_task(transporte.enviar, data.email, token)
+    return {'mensagem': 'Se a conta existir, as instruções serão enviadas.'}
 
-@router.post('/redefinir-senha')
+
+@router.post('/redefinir-senha', dependencies=LIMITE_TENTATIVAS)
 def redefinir(data: NovaSenha):
+    hash_token = token_hash(data.token)
+    link_invalido = 'Link inválido ou expirado.'
     with cursor() as cur:
-        cur.execute('SELECT id_cliente FROM recuperacao_acesso WHERE token_hash=%s AND expira_em>%s FOR UPDATE', (token_hash(data.token),agora()))
-        row=cur.fetchone()
-        if not row:
-            raise HTTPException(400, 'Link inválido ou expirado.')
-        cur.execute('UPDATE conta_acesso SET senha_hash=%s WHERE id_cliente=%s', (senha_hash(data.senha),row['id_cliente']))
-        cur.execute('DELETE FROM recuperacao_acesso WHERE id_cliente=%s', (row['id_cliente'],))
-        cur.execute('DELETE FROM sessao_acesso WHERE id_cliente=%s', (row['id_cliente'],))
-    return {'mensagem':'Senha alterada. Entre novamente.'}
+        cur.execute('SELECT id_cliente FROM recuperacao_acesso WHERE token_hash = %s AND expira_em > %s',
+                    (hash_token, agora()))
+        link = cur.fetchone()
+        if not link:
+            raise HTTPException(400, link_invalido)
+        cliente = link['id_cliente']
+        hash_senha = senha_hash(data.senha)
+        # Login, recuperação e redefinição serializam pela mesma linha de conta.
+        cur.execute('SELECT id_cliente FROM conta_acesso WHERE id_cliente = %s FOR UPDATE', (cliente,))
+        if not cur.fetchone():
+            raise HTTPException(400, link_invalido)
+        cur.execute('DELETE FROM recuperacao_acesso WHERE token_hash = %s AND expira_em > %s',
+                    (hash_token, agora()))
+        if cur.rowcount != 1:
+            raise HTTPException(400, link_invalido)
+        cur.execute('UPDATE conta_acesso SET senha_hash = %s WHERE id_cliente = %s', (hash_senha, cliente))
+        cur.execute('DELETE FROM sessao_acesso WHERE id_cliente = %s', (cliente,))
+    return {'mensagem': 'Senha alterada. Entre novamente.'}

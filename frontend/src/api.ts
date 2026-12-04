@@ -1,0 +1,77 @@
+export type Pais = { id: number; nome: string; codigo: string };
+
+export type Conta = {
+  id: number;
+  nome_completo: string;
+  email: string;
+  id_pais: number;
+  perfil: string;
+};
+
+export type Credenciais = { email: string; senha: string };
+
+type Cadastro = Credenciais & {
+  nome_completo: string;
+  data_nascimento: string;
+  id_pais: number;
+};
+
+type Sessao = { token: string; tipo: 'bearer'; expira_em_segundos: number };
+type Mensagem = { mensagem: string };
+type RequestOptions = {
+  method?: 'GET' | 'POST';
+  body?: object;
+  token?: string;
+  signal?: AbortSignal;
+};
+
+export class HttpError extends Error {
+  constructor(readonly status: number, readonly field?: string) {
+    super(`HTTP ${status}`);
+  }
+}
+
+async function request(path: string, options: RequestOptions = {}) {
+  const { method = 'GET', body, token, signal } = options;
+  const headers = new Headers();
+  if (body) headers.set('Content-Type', 'application/json');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  const response = await fetch(`/api/${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+    signal,
+  });
+  if (!response.ok) {
+    const field = response.status === 422 ? await validationField(response) : undefined;
+    throw new HttpError(response.status, field);
+  }
+  return response;
+}
+
+async function validationField(response: Response): Promise<string | undefined> {
+  const payload = await response.json().catch(() => null);
+  const detail: unknown = payload?.detail;
+  if (!Array.isArray(detail)) return undefined;
+  const location: unknown = detail[0]?.loc;
+  const field: unknown = Array.isArray(location) ? location.at(-1) : undefined;
+  return typeof field === 'string' ? field : undefined;
+}
+
+export async function getJson<T>(path: string, options?: RequestOptions): Promise<T> {
+  return (await request(path, options)).json();
+}
+
+export const accountApi = {
+  login: (body: Credenciais) => getJson<Sessao>('login', { method: 'POST', body }),
+  cadastro: (body: Cadastro) => getJson<Mensagem>('cadastro', { method: 'POST', body }),
+  recuperar: (email: string) =>
+    getJson<Mensagem>('recuperacao', { method: 'POST', body: { email } }),
+  redefinir: (token: string, senha: string) =>
+    getJson<Mensagem>('redefinir-senha', { method: 'POST', body: { token, senha } }),
+  conta: (token: string, signal: AbortSignal) => getJson<Conta>('conta', { token, signal }),
+  async logout(token: string) {
+    await request('logout', { method: 'POST', token });
+  },
+};
